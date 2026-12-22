@@ -1,0 +1,20 @@
+{
+  "name": "happy-happy-christmas-time",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "balance": "vitest run tests/bot --disable-console-intercept"
+  },
+  "devDependencies": {
+    "@fontsource/patrick-hand": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
