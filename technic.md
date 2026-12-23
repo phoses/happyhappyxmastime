@@ -11,7 +11,7 @@ How the game is built. Rules and numbers come from [mechanics.md](mechanics.md),
 | Graphics | Canvas 2D | About 1,000 tiles and 20 characters is a light load, and hand-drawn lines are easy to make |
 | Interface | HTML and CSS over the canvas | Sharp text, accessible buttons, easy scaling |
 | Art | Drawn by code at load time | No image files to produce; the crayon look stays consistent |
-| Sound | Web Audio, synthesised | No licensing questions, small download |
+| Sound | Web Audio: synthesised effects, recorded songs | Effects need no files, songs are streamed while they play |
 | Tests | Vitest, plus Playwright for a browser smoke test | The simulation can be tested without a browser |
 | Saving | localStorage | No server or accounts |
 
@@ -31,7 +31,7 @@ input ──► commands ──► simulation (20 steps/s) ──► state ─�
 - **Drawing** only reads the state and never changes it.
 - The player affects the game only through **commands**. The simulated player in the tests uses the same commands.
 
-This makes it possible to run a five-minute level in a fraction of a second in tests, which the balancing depends on.
+This makes it possible to run a five-minute year in a fraction of a second in tests, which the balancing depends on. Skipping to 24.12 uses the same thing: the game takes up to 60 steps per frame, so a whole year passes in about 5 s and nothing is left out.
 
 ## 3. Files
 
@@ -41,16 +41,19 @@ style-test.html         page for judging the drawings, not in the finished build
 src/
   main.ts              startup, camera, frame loop
   game.ts              ties real time to the simulation
-  mood.ts              how much of a nightmare the level is, and what that does to colours
+  mood.ts              how much of a nightmare it is, and what that does to colours
   data/
     items.ts           items
     buildings.ts       costs, recipes, times
     toys.ts            blueprints
-    levels.ts          level goals and maps of both roads
+    years.ts           the world, the tutorial, and what each year brings on both difficulties
+    maps.ts            draws maps from short plans, and clears the fog year by year
     tuning.ts          speeds, limits, other constants
     strings.ts         all visible text
   sim/
-    state.ts           state types, new level
+    state.ts           state types, new game
+    calendar.ts        year, date and stars, all worked out from the clock
+    village.ts         Christmas Eve, New Year, and packing a village for the save
     step.ts            one simulation step
     commands.ts        command validation and execution
     elves.ts           elf state machine
@@ -58,15 +61,20 @@ src/
     factories.ts       production
     flow.ts            pathfinding
     hazards.ts         nightmares, storms, late letter
-    result.ts          win, loss, stars
+    dread.ts           where it is dark: how the nightmare spreads and heals
+    result.ts          how the wish list stands
     rng.ts             seeded random numbers
   render/
     iso.ts             coordinate conversion
     scene.ts           draw order, camera
+    ground.ts          the clear ground
+    fog.ts             the snow fog around it
+    dark.ts            the soft edge between the ordinary world and the nightmare
+    flight.ts          the flight around the world, takeoff and landing
     crayon.ts          hand-drawn line and fill
     sprites/           elf, santa, buildings, nature, items, haunt (eyes, teeth, dead trees, the nightmare)
     effects.ts         snow, smoke, sparkles
-  ui/                  hud (bars, cards), screens (title, level map, letter, result), hints
+  ui/                  hud (bars, cards, calendar), post (New Year letter, Christmas postcard), screens (title, choice, first letter, pause), hints
   audio/               music, sounds
   input/               mouse, touch, keyboard → commands
   save.ts
@@ -90,41 +98,45 @@ type ItemId =
 
 interface Recipe { in: Partial<Record<ItemId, number>>; out: ItemId; seconds: number }
 
-interface LevelDef {
-  id: number;
-  name: string;
+interface Plan {               // what one year brings
   elves: number;
   minimums: Partial<Record<ItemId, number>>;
   total: number;
-  buildings: BuildingId[];     // available in this level
+  buildings: BuildingId[];     // that can be built
   map: string[];               // one character per tile
   seed: number;
   wood?: number;               // in the storehouse at the start, if not 14
-  storms?: number[];           // when blizzards begin, in seconds
+  storms?: number[];           // when blizzards begin, in seconds since New Year
   mares?: number[];            // when nightmares set out, in seconds
   letter?: number;             // when the late letter comes, in seconds
   toys?: ToyId[];              // what workshops can make, if not just the wish letter
 }
 ```
 
-`ROADS` holds ten levels for each road. The Christmas levels are made from the nightmare ones: same map and seed, but own goals, 2 more elves, and no gloom, kettle or nightmares.
+`yearPlan(road, year)` gives the plan of any year. Years 1–9 are written by hand, and later ones are made by `later` from the ninth: `GROWTH` times more elf time every year. In the code Casual is still called `christmas`. Its years are made from the nightmare ones: same map and seed, but own goals, 2 more elves, and no gloom, kettle or nightmares.
+
+Every year is played on one map, `WORLD`. `unfold` turns it into one map for each of the first nine years, in which everything that has not opened yet is fog. A grove always opens whole. `toys` grows every year, because the village keeps what it has learned.
 
 `drawMap` in `data/maps.ts` makes each map from a short plan: size, places, groves, lakes and deep snow. The result is text, one character per tile:
 
 ```
 .  snow      ~  lake       :  deep snow
 W  spruce    O  rock       S  sheep     B  berry bush     G  gloom puddle
+?  fog
 H  storehouse (top corner)              X  sleigh (top corner)
 @  Santa's start
 ```
 
-Map size is 18×18 in level 1 and 48×48 in level 10.
+Map size is 18×18 in the tutorial and 58×58 in the world. The clear ground never reaches the corners, and hardly ever the edge.
+
+**The turn of the year** is part of the simulation (`sim/village.ts`). `christmas` empties the sleigh and writes the result into `past`. `newYear` takes goals and hazards from the new plan, moves new elves in and turns opened fog into ground. Everything else goes on without a pause, and the books (`ledger`) stay balanced from year to year.
 
 ## 5. State
 
 ```ts
 interface GameState {
-  tick: number;                // 0 … 6000 (300 s × 20)
+  road?: Road;                 // the difficulty; the tutorial has none
+  tick: number;                // since the first New Year, 6000 a year (300 s × 20). Never stops
   tiles: Tile[];               // terrain, tread count, occupant
   santa: { pos: Vec; path: Vec[] };
   elves: Elf[];
@@ -133,7 +145,10 @@ interface GameState {
   ribbons: Ribbon[];
   nights: number[];            // when nightmares set out, in ticks
   mares: Mare[];               // the ones that are here: position, target, how scared
-  goal: Goal;                  // may change through the late letter
+  dark: Patch[];               // circles of nightmare: middle and size in tiles
+  goal: Goal;                  // this year's, may change through the late letter
+  filled?: number;             // when this year's list became full
+  past: Past[];                // toys, wishes and stars of every Christmas so far
   rng: number;
   events: GameEvent[];         // cleared each step after being read
 }
@@ -144,6 +159,7 @@ interface Building {
   input: Stock; output: Stock;
   reservedIn: Stock; reservedOut: Stock;
   recipe?: Recipe; progress: number;
+  odd: Stock;                  // how many of its toys were made in the dark
   haunted: boolean;            // a nightmare sits on it
 }
 
@@ -156,7 +172,7 @@ interface Elf {
   phase: 'idle' | 'toSource' | 'wait' | 'gather' | 'load' | 'toTarget' | 'unload' | 'toSite' | 'build';
   timer: number;
   holdIn?: Reservation; holdOut?: Reservation;
-  carry?: { item: ItemId; count: number };
+  carry?: { item: ItemId; count: number; odd?: number };
 }
 ```
 
@@ -167,12 +183,12 @@ The state is plain data. It can be copied and compared, so a test can require th
 Always in this order:
 
 1. Execute the player's commands.
-2. Hazards: move nightmares, start or end a storm, deliver the late letter.
+2. Hazards: move nightmares, spread and heal the dark, start or end a storm, deliver the late letter.
 3. Assign elves: ribbons towards their wanted count, then builders to sites, then helpers to other ribbons.
 4. Move elves and advance their work.
 5. Advance factories.
 6. Update trodden tiles.
-7. After each delivery to the sleigh: stop if the wish list is complete. At tick 6000: check the result and stop.
+7. Check the wish list, and move the clock. At 24.12 (tick 5869 of the year): `christmas`. At New Year: `newYear`. The simulation never stops by itself.
 
 The browser loop collects real time and runs as many 50 ms steps as needed, at most 5 per frame. When the tab is hidden the game pauses. Drawing interpolates between the two latest steps, so movement is smooth.
 
@@ -209,7 +225,7 @@ walk to source ─► gather / load ─► walk to destination ─► unload ─
 
 **Taking turns:** `enoughForOthers` in `elves.ts` compares `served` of the ribbons that leave the same building with the same item. An elf takes goods only if its ribbon is the longest unserved, or if enough is left for those before it. Ribbons whose destination has no room are skipped, so a full line never blocks the others.
 
-**Pathfinding** uses one distance field per destination: Dijkstra from the destination outwards, weighted by terrain. Every elf going there follows the same field towards smaller values. The heap uses plain number arrays, which keeps it cheap on a 48×48 map. Fields are recalculated only when buildings change or a tile becomes a path. New paths are checked once a second.
+**Pathfinding** uses one distance field per destination: Dijkstra from the destination outwards, weighted by terrain. Every elf going there follows the same field towards smaller values. The heap uses plain number arrays, which keeps it cheap on a 58×58 map. Fields are recalculated only when buildings change or a tile becomes a path. New paths are checked once a second.
 
 Elves do not block one another. The drawing shifts overlapping elves slightly apart, but the simulation ignores crowding.
 
@@ -239,29 +255,32 @@ Clicks check characters and buildings from front to back first, then the tile un
 - At load time each sprite is drawn to an off-screen canvas in **3 slightly different versions**.
 - During play the version changes 8 times a second, so the drawing appears alive.
 - Only finished images are copied during play. Lines are not redrawn every frame.
-- Ground is drawn into 8×8-tile chunks that are redrawn only when they change.
+- The clear ground is one image, drawn once a year. On Nightmare there is a second one, with its other face, painted 1.5 s after New Year. `Crayon` touches only the part of the sheet it draws on; without that, the whole world took 2 s instead of 0.25 s.
+- The fog is two images, drawn once a year: a still one that covers everything beyond the clear ground, and a mist that sways over its edge. Outside them the screen has the plain colour of the fog, so there is no edge to see. At New Year the fog of last year fades away on top.
 - Sprites are made at the screen's pixel density, at most 2×.
 
 ### Mood
 
-`mood.ts` turns the road and the level number into a value. The Christmas road is always 0. The nightmare road goes from 0 (level 1) to 1 (level 10). The rules never read it.
+The rules know only where it is dark: `depthAt` in `sim/dread.ts` tells how many tiles inside the dark a place is. The drawing makes three things of it.
 
-- `Crayon` tints every colour by the mood. Colours that start with `!` stay as they are, for glowing eyes and the like.
-- Sprites read the mood when they are drawn: eyes, teeth, dead trees, leaning houses.
-- When the mood changes, `forget()` throws the sprites away and `warmUp()` makes new ones while the player reads the letter. It reads back one pixel of each, so that the painting really happens within its time slice; without that, the work piled up into 0.7 s freezes.
-- /style-test.html?level=10 shows every drawing as it is in level 10.
-- Tunes are lowered, slowed, put in a darker scale and detuned by `dreamt` in `audio/tunes.ts`.
+- **Every thing** has three looks: ordinary, at the edge (up to 1.5 tiles in), and deep inside. `inMood` sets the mood to 0, 0.5 or 1 while a sprite is drawn, and `Crayon` tints every colour by it. Colours that start with `!` stay as they are, for glowing eyes and the like. Each look is drawn once and kept.
+- **Ground and fog** exist in both versions. `dark.ts` paints a small mask with soft, slowly breathing edges, cuts the dark version with it on a second canvas, and lays the result over the ordinary one.
+- **The village** has a mood of its own, `mood()`: the share of its buildings that are in the dark, smoothed over a few seconds. Weather, panels and music follow it. `songFor` in `audio/songs.ts` picks the song. The limits differ on the way up and down, and a song stays for at least 8 s, so that songs do not flicker.
+
+`warmUp()` draws the sprites little by little while the player reads, the dark looks only on Nightmare. It reads back one pixel of each, so that the painting really happens within its time slice; without that, the work piled up into 0.7 s freezes.
+
+/style-test.html?dream=1 shows every drawing at the edge of the dark, and ?dream=2 deep inside it.
 
 ## 9. Interface, sound, saving
 
 - **Interface:** HTML elements read the state 10 times a second and update only what changed. Bubbles above buildings are drawn on the canvas so that they follow the map.
 - **Input:** Pointer Events handle mouse and touch in the same code.
-- **Sound:** starts at the player's first click, as browsers require. Volume settings for music and effects are separate, and M turns everything off. Notes are scheduled 0.35 s ahead by the drawing loop. A tune is written as one digit per eighth note in `audio/tunes.ts`. Five tunes are shared by the ten levels.
-- **Saving:** key `elfctrio.save.v1` (the game's first name, kept so that no progress is lost) with the chosen road, and for each road its unlocked levels, stars and best totals. A win in level 1 counts on both roads. Saves from before the two roads count as Christmas. Settings (music, effects, calm lines) are in the same save. A broken or missing save starts fresh instead of crashing. A level in progress is not saved.
+- **Sound:** starts at the player's first click, as browsers require. Volume settings for music and effects are separate, and M turns everything off. The songs are three MP3 files in `music/`, played by audio elements. The two dark ones are fetched only for Nightmare. Each goes on from where it was when it is heard again. `audio/songs.ts` knows the measured speed and first beat of each, and factory sounds are scheduled 0.35 s ahead on that beat: **a new recording needs new numbers there**.
+- **Saving:** key `elfctrio.save.v1` (the game's first name, kept so that no progress is lost) with the difficulty played last, a village for each difficulty, and the settings (music, effects, calm lines). A village is the whole state at any moment, packed without its tiles: about 10 kB. It is stored every 10 s, on pause, at Christmas, at New Year and when the page is hidden, so at most 10 s are ever lost. It carries a fingerprint of its map: changing the map makes old villages useless, and the player begins a new one. A village from when the game had levels goes on as a year (level 2 becomes year 1). A broken or missing save starts fresh instead of crashing. The tutorial is never saved.
 
 ## 10. Performance budget
 
-Measured on the largest level in the game on an ordinary office laptop:
+Measured in year 9, when the whole world is open, on an ordinary office laptop:
 
 | What | Limit |
 |---|---|
@@ -269,7 +288,8 @@ Measured on the largest level in the game on an ordinary office laptop:
 | One simulation step | 2 ms |
 | Drawing one frame | 8 ms |
 | Load to first screen | 3 s |
-| Download, compressed | 500 kB |
+| Download, compressed, without songs | 500 kB |
+| One song | 4.5 MB, streamed |
 
 ## 11. Testing
 
@@ -281,25 +301,28 @@ Measured on the largest level in the game on an ordinary office laptop:
 - A ribbon with 0 elves is served by helpers, and each helper returns to its own ribbon.
 - A building site is finished even when every elf has a ribbon.
 - Two ribbons from one factory get equal shares, also when one has no elves. If one is full, the other gets everything.
-- A nightmare stops its factory until Santa comes.
+- A nightmare stops its factory until Santa comes. The dark spreads around it, and heals when it is gone.
+- A toy made in the dark stays odd all the way to the postcard.
 - Same seed and commands → same final state.
-- A toy in an elf's arms at tick 6000 does not count.
-- Enough toys but a missing kind → game over. All kinds but too small a total → game over.
-- The calendar shows 24 only at tick 6000.
+- A toy in an elf's arms on Christmas Eve does not count for this year. It counts for the next one.
+- Enough toys but a missing kind → the list is not full. All kinds but too small a total → not full either.
+- Santa leaves on 24.12 with or without a full list, and the elves do not stop.
+- Every year asks for more toys and more work than the one before, checked for forty years.
+- Skipping gives exactly the same village as waiting.
+- A village can be saved and opened at any moment and goes on the same way.
 
-**Simulated player:** `tests/bot/planner.ts` plans and plays any level through the same commands as a human. Each level is played with one move a second and one move every 2 s, and nightmare levels 1–6 also with one every 4 s. Christmas levels are played with one every second and one every 4 s.
+**Simulated player:** `tests/bot/planner.ts` plans and plays any year through the same commands as a human, starting from what the village already has. Each campaign goes from year 1 on in one village and is a test file of its own, so that they run at the same time.
 
 | Result | Requirement |
 |---|---|
-| A move every second | Wins every level on both roads, within 10 s of the time planned for it (`PAR` in `tests/bot/balance.ts`) |
-| A move every 2 s | Wins every nightmare level |
-| A move every 4 s | Wins nightmare levels 1–6, and every Christmas level with 20 s to spare |
-| Never chasing nightmares | Loses levels 3, 6, 8 and 10 |
-| Doing nothing | Loses every level |
+| A move every second | Fills the list in years 1–11 on both difficulties, within 10 s of the time planned for it (`PAR` in `tests/bot/balance.ts`) |
+| A move every 2 s | Fills nightmare years 1–9 |
+| A move every 4 s | Fills nightmare years 1–5, and Casual years 1–11 with 20 s to spare |
+| Never chasing nightmares | Misses nightmare years 6–9 |
 
-The planned times, map sizes and elf counts must all rise from level to level. `npm run balance` prints the finishing time of each level. It is run whenever a number in `data/` changes.
+The clear ground must grow in each of the first nine years, and the planned times from one third of them to the next. `npm run balance` prints when each list was full. It is run whenever a number in `data/` changes.
 
-**Browser test:** opens the game, starts level 1, builds a sawmill, draws a ribbon, and checks that planks appear with no errors in the console.
+**Browser test**, by hand for now: opens the game, starts the tutorial, builds a sawmill, draws a ribbon, and checks that planks appear with no errors in the console.
 
 ## 12. Commands and publishing
 
@@ -308,6 +331,9 @@ npm run dev        development server
 npm test           rule tests
 npm run balance    balance report
 npm run build      finished game into dist/
+npm run bundle     the whole game as one file, bundle/index.html
 ```
 
 `dist/` is static and works on any web host. Paths are relative, so it also works in a subfolder. The game makes no network requests after loading and collects no data.
+
+`bundle/index.html` holds the code, font and music in itself (about 17 MB), so it plays by double-click, without a server. `scripts/bundle.mjs` makes it and stops with an error if something could not be packed in.

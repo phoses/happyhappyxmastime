@@ -1,17 +1,25 @@
-import { ROADS, type Road } from '../../src/data/levels';
-import type { GameState } from '../../src/sim/state';
-import { playPlanned } from './planner';
+import { yearPlan, type Road } from '../../src/data/years';
+import { newGame } from '../../src/sim/state';
+import { playYear } from './planner';
 
-/** Seconds the simulated player needs with one move a second. Every level must be harder than the one before. */
+/** Seconds after New Year when the simulated player has filled the list, with one move a second and one village for all years. */
 export const PAR: Record<Road, number[]> = {
-  christmas: [93, 140, 165, 182, 192, 197, 199, 206, 222, 250],
-  nightmare: [93, 168, 194, 216, 228, 236, 240, 245, 251, 283],
+  christmas: [132, 150, 132, 175, 160, 188, 162, 180, 233, 186, 190],
+  nightmare: [154, 166, 181, 191, 217, 231, 207, 223, 254, 246, 250],
 };
 
-export function tryLevel(level: number, pace: number, road: Road = 'nightmare'): GameState {
-  const s = playPlanned(ROADS[road][level - 1], pace, pace > 1);
-  const r = s.result!;
-  const time = r.won ? `${Math.round(s.tick / 20)} s` : `LOST ${r.delivered}/${s.goal.total} ${r.missing.map((m) => `${m.toy}-${m.count}`).join(' ')}`;
-  console.log(`${road} level ${String(level).padStart(2)}, a move every ${pace} s: ${time}  (${s.buildings.length - 2} buildings, ${s.elves.length} elves)`);
-  return s;
+export interface Year { year: number; road: Road; full: boolean; seconds: number; toys: number }
+
+/** Plays year after year in the same village, and tells how each of them went. */
+export function campaign(road: Road, pace: number, { last = 9, watch = false, santa = true } = {}): Year[] {
+  const s = newGame(yearPlan(road, 1), road);
+  const out: Year[] = [];
+  for (let year = 1; year <= last; year++) {
+    const { filled } = playYear(s, pace, watch, santa);
+    const { toys, wished } = s.past.at(-1)!;
+    out.push({ year, road, full: filled !== undefined, seconds: Math.round((filled ?? 0) / 20), toys });
+    const how = filled === undefined ? `NOT FULL ${toys}/${wished}` : `${out.at(-1)!.seconds} s`;
+    console.log(`${road} year ${String(year).padStart(2)}, a move every ${pace} s: ${how}  (${wished} toys, ${s.buildings.length - 2} buildings, ${s.elves.length} elves)`);
+  }
+  return out;
 }

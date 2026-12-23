@@ -1,6 +1,6 @@
 import type { ItemId } from '../data/items';
 import { itemName } from '../data/strings';
-import type { Stage } from '../mood';
+import type { Dream } from '../mood';
 import { drawItem } from '../render/items';
 
 export type Child = Node | string | false | undefined;
@@ -22,7 +22,7 @@ export function button(text: Child, onClick: () => void, cls = ''): HTMLButtonEl
   return b;
 }
 
-export function icon(item: ItemId, size = 26, stage?: Stage): HTMLCanvasElement {
+export function icon(item: ItemId, size = 26, stage?: Dream): HTMLCanvasElement {
   const c = el('canvas', 'icon');
   c.width = c.height = size * 2;
   c.style.width = c.style.height = `${size}px`;

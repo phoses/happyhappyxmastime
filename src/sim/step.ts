@@ -1,31 +1,27 @@
-import { DT, LEVEL_TICKS, SANTA_SPEED, TICKS_PER_SECOND } from '../data/tuning';
+import { DT, EVE_TICK, SANTA_SPEED, TICKS_PER_SECOND } from '../data/tuning';
+import { santaAway, seasonOf } from './calendar';
 import { moveFreely } from './commands';
 import { assignElves, updateElf } from './elves';
 import { updateFactory } from './factories';
 import { fieldTo, terrainSpeed, updatePaths, walk } from './flow';
 import { updateHazards } from './hazards';
-import { judge } from './result';
 import { tileOf, type GameState } from './state';
+import { checkList, christmas, newYear } from './village';
 
-/** Advances the game by 1/20 s. Commands are executed between steps. */
+/** Advances the game by 1/20 s. Commands are executed between steps. It goes on for as many years as anybody wants. */
 export function step(s: GameState): void {
-  if (s.result) return;
   s.events = [];
   updateHazards(s);
   assignElves(s);
-  moveSanta(s);
+  if (!santaAway(s)) moveSanta(s);
   for (const e of s.elves) updateElf(s, e);
   for (const b of s.buildings) updateFactory(s, b);
   s.tick++;
   if (s.tick % TICKS_PER_SECOND === 0) updatePaths(s);
-  // The sleigh leaves as soon as the wish list is complete, or when the time is up.
-  const loaded = s.events.some((e) => e.type === 'delivered');
-  if (!loaded && s.tick < LEVEL_TICKS) return;
-  const result = judge(s);
-  if (result.won || s.tick >= LEVEL_TICKS) {
-    s.result = result;
-    s.events.push({ type: 'finished' });
-  }
+  const season = seasonOf(s);
+  if (season === 0) newYear(s);
+  if (season <= EVE_TICK) checkList(s);
+  if (season === EVE_TICK) christmas(s);
 }
 
 function moveSanta(s: GameState): void {

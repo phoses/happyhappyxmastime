@@ -77,26 +77,3 @@ export const flyingSleigh: SpritePlan = {
     c.line(runner, { color: C.mustard, width: 3.4, once: true });
   },
 };
-
-export const mug: SpritePlan = {
-  w: 26, h: 30, ox: 13, oy: 22, seed: 1190,
-  draw(c, variant) {
-    const cup = [v(-6, -8), v(6, -8), v(5, 4), v(-5, 4)];
-    c.line(curve([v(6, -5), v(10.5, -3), v(6, 1)]), { width: 2 });
-    c.fill(cup, C.ice, { gap: 2 });
-    c.edges(cup, { width: 1.7 });
-    for (const x of [-2, 3]) c.line(curve([v(x, -11), v(x + 2 - variant, -14), v(x, -18)]), { color: C.tin, width: 1.5, once: true });
-  },
-};
-
-/** Snow that has had time to pile up in a sleigh that went nowhere. */
-export const drift: SpritePlan = {
-  w: 150, h: 84, ox: 75, oy: 52, seed: 1210,
-  draw(c) {
-    const heap = curve([v(-62, -8), v(-48, -20), v(-30, -22), v(-14, -38), v(6, -42), v(22, -29), v(42, -24), v(62, -8), v(32, 9), v(0, 25), v(-32, 9)], true);
-    c.fill(heap, C.white, { wash: 1 });
-    c.line(curve([v(-34, -8), v(-14, -16), v(4, -12)]), { color: C.shadow, width: 3, once: true });
-    c.line(curve([v(4, 4), v(20, -6), v(38, -7)]), { color: C.shadow, width: 3, once: true });
-    c.loop(heap, { width: 2.2 });
-  },
-};

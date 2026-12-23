@@ -18,8 +18,17 @@ export function roomFor(b: Building, item: ItemId): number {
 
 export const available = (b: Building, item: ItemId): number => count(b.output, item) - count(b.reservedOut, item);
 
-export function put(b: Building, item: ItemId, n: number): void {
+export function put(b: Building, { item, count: n, odd = 0 }: NonNullable<Elf['carry']>): void {
   add(b.kind === 'storehouse' ? b.output : b.input, item, n);
+  add(b.odd, item, odd);
+}
+
+/** Picks up what was promised. Toys that look back go first: nobody likes to have them in the house. */
+export function take(b: Building, item: ItemId, n: number): NonNullable<Elf['carry']> {
+  const odd = Math.min(n, count(b.odd, item));
+  add(b.output, item, -n);
+  add(b.odd, item, -odd);
+  return { item, count: n, ...(odd && { odd }) };
 }
 
 /** Items that could travel from one place to another. */

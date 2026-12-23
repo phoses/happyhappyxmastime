@@ -8,8 +8,6 @@ it('gives the same result for the same seed and commands', () => {
 
 it('continues identically from a copied state', () => {
   const a = chaos(3, false);
-  delete a.result;
-  a.tick = 0;
   const b = structuredClone(a);
   for (let i = 0; i < 1000; i++) { step(a); step(b); }
   expect(b).toEqual(a);

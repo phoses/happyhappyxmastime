@@ -13,6 +13,19 @@ export interface MapPlan {
   /** Ellipses: x, y, half width, half height. */
   lake?: [number, number, number, number][];
   deep?: [number, number, number, number][];
+  /** The clearings that can be seen, also as ellipses. Everything else lies in the snow fog. Left out: no fog at all. */
+  clear?: [number, number, number, number][];
+}
+
+/** A tile that is still hidden in the snow fog. */
+export const FOG = '?';
+type Ellipse = [number, number, number, number];
+
+/** Is this tile inside the ellipse? The edge is uneven: nobody digs a perfectly oval lake, and fog has no corners. */
+function within([cx, cy, rx, ry]: Ellipse, x: number, y: number): boolean {
+  const a = Math.atan2(y - cy, x - cx);
+  const edge = 1 + 0.13 * Math.sin(a * 3 + cx) + 0.09 * Math.sin(a * 5 + cy);
+  return Math.hypot((x - cx) / rx, (y - cy) / ry) <= edge;
 }
 
 export function drawMap(p: MapPlan): string[] {
@@ -21,15 +34,8 @@ export function drawMap(p: MapPlan): string[] {
   const each = (use: (x: number, y: number) => void): void => {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) use(x, y);
   };
-  const ellipse = (sign: string, list: [number, number, number, number][] = []): void => {
-    for (const [cx, cy, rx, ry] of list) {
-      each((x, y) => {
-        const a = Math.atan2(y - cy, x - cx);
-        // An uneven shore: nobody digs a perfectly oval lake.
-        const edge = 1 + 0.13 * Math.sin(a * 3 + cx) + 0.09 * Math.sin(a * 5 + cy);
-        if (Math.hypot((x - cx) / rx, (y - cy) / ry) <= edge) map[y][x] = sign;
-      });
-    }
+  const ellipse = (sign: string, list: Ellipse[] = []): void => {
+    for (const e of list) each((x, y) => { if (within(e, x, y)) map[y][x] = sign; });
   };
   ellipse(':', p.deep);
   ellipse('~', p.lake);
@@ -40,14 +46,47 @@ export function drawMap(p: MapPlan): string[] {
       near.sort((a, b) => a.d - b.d).slice(0, tiles).forEach((t) => { map[t.y][t.x] = sign; });
     }
   };
-  // Trees in the corners frame the picture.
-  const frame = n < 20 ? 3 : 6;
-  grove('W', [[0, 0, frame], [n - 1, 0, frame], [0, n - 1, frame], [n - 1, n - 1, frame]]);
   grove('W', p.wood);
   grove('B', p.berry);
   grove('S', p.wool);
   grove('O', p.ore);
   grove('G', p.gloom);
   for (const [sign, [x, y]] of [['H', p.store], ['X', p.sleigh], ['@', p.santa]] as const) map[y][x] = sign;
+  if (p.clear) each((x, y) => { if (!p.clear!.some((e) => within(e, x, y))) map[y][x] = FOG; });
   return map.map((row) => row.join(''));
+}
+
+/**
+ * One world, seen through less and less fog: the first map shows the first group of clearings, the second map
+ * those and the second group, and so on. A grove always comes out of the fog whole, with room to walk around it.
+ */
+export function unfold(world: string[], stages: Ellipse[][]): string[][] {
+  const [w, h] = [world[0].length, world.length];
+  const opens = world.map((row, y) => [...row].map((_, x) => {
+    const i = stages.findIndex((list) => list.some((e) => within(e, x, y)));
+    return i < 0 ? Infinity : i;
+  }));
+  const around = (x: number, y: number, reach: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) out.push([x + dx, y + dy]);
+    return out;
+  };
+  const seen = new Set<number>();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!'WOSBG'.includes(world[y][x]) || seen.has(y * w + x)) continue;
+      const grove: [number, number][] = [[x, y]];
+      seen.add(y * w + x);
+      for (const [a, b] of grove) {
+        for (const [c, d] of around(a, b, 1)) {
+          if (world[d][c] !== world[y][x] || seen.has(d * w + c)) continue;
+          seen.add(d * w + c);
+          grove.push([c, d]);
+        }
+      }
+      const first = Math.min(...grove.map(([a, b]) => opens[b][a]));
+      for (const [a, b] of grove) for (const [c, d] of around(a, b, 1)) opens[d][c] = Math.min(opens[d][c], first);
+    }
+  }
+  return stages.map((_, i) => world.map((row, y) => [...row].map((sign, x) => (opens[y][x] <= i ? sign : FOG)).join('')));
 }

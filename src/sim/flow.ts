@@ -1,4 +1,6 @@
-import { CHEER_BOOST, CHEER_RADIUS, DEEP_SNOW_FACTOR, MARE_FEAR, MARE_RADIUS, PATH_AFTER_STEPS, PATH_BOOST, STORM_FACTOR } from '../data/tuning';
+import { CHEER_BOOST, CHEER_RADIUS, DARK_FEAR, DEEP_SNOW_FACTOR, PATH_AFTER_STEPS, PATH_BOOST, STORM_FACTOR } from '../data/tuning';
+import { santaAway } from './calendar';
+import { isDark } from './dread';
 import { storming } from './hazards';
 import {
   building, distance, footprint, index, middle, tileOf, walkable,
@@ -21,9 +23,9 @@ export function terrainSpeed(s: GameState, x: number, y: number): number {
   return t.terrain === 'deep' ? DEEP_SNOW_FACTOR : 1;
 }
 
-/** How fast elves do anything here: faster near Santa, slower near a nightmare. */
+/** How fast elves do anything here: faster near Santa, slower in the dark. */
 export const moraleAt = (s: GameState, p: Vec): number =>
-  (distance(p, s.santa.pos) <= CHEER_RADIUS ? CHEER_BOOST : 1) * (s.mares.some((m) => distance(p, m.pos) <= MARE_RADIUS) ? MARE_FEAR : 1);
+  (!santaAway(s) && distance(p, s.santa.pos) <= CHEER_RADIUS ? CHEER_BOOST : 1) * (isDark(s, p) ? DARK_FEAR : 1);
 
 function occupiedBy(s: GameState, ref: NodeRef): Vec[] {
   if (ref.kind === 'source') return s.sources.find((x) => x.id === ref.id)?.tiles ?? [];

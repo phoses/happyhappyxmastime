@@ -35,7 +35,7 @@ export function canPlace(s: GameState, kind: BuildableId, at: Vec): Outcome {
   if (!s.available.includes(kind)) return no('notAvailable');
   if (kind === 'cabin' && s.cabins >= MAX_CABINS) return no('cabinLimit');
   const tiles = footprint(at, def.size);
-  if (tiles.some((t) => !inside(s, t.x, t.y))) return no('outside');
+  if (tiles.some((t) => !inside(s, t.x, t.y) || s.tiles[index(s, t.x, t.y)].terrain === 'fog')) return no('outside');
   if (tiles.some((t) => !walkable(s, t.x, t.y))) return no('occupied');
   if (!affordable(s, kind)) return no('noMaterials');
   if (!keepsMapConnected(s, tiles)) return no('blocksWay');
@@ -48,7 +48,6 @@ function removeRibbon(s: GameState, id: number): void {
 }
 
 export function execute(s: GameState, c: Command): Outcome {
-  if (s.result) return no('over');
   switch (c.do) {
     case 'moveSanta': {
       s.santa.dir = c.dir ? { ...c.dir } : { x: 0, y: 0 };
@@ -97,6 +96,7 @@ export function execute(s: GameState, c: Command): Outcome {
       for (const stock of [b.input, b.output]) {
         for (const i of Object.keys(stock) as ItemId[]) add(store.output, i, count(stock, i));
       }
+      for (const i of Object.keys(b.odd) as ItemId[]) add(store.odd, i, count(b.odd, i));
       for (const [i, n] of entries(def.cost)) {
         const refund = Math.floor(n * DEMOLISH_REFUND);
         if (!refund) continue;

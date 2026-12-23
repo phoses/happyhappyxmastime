@@ -1,6 +1,5 @@
 import type { BuildingId } from '../data/buildings';
-import { glockenspiel, hiss, tone, toyPiano, type Desk } from './instruments';
-import { midiToHz } from './tunes';
+import { glockenspiel, hiss, midiToHz, tone, toyPiano, type Desk } from './instruments';
 
 export type FactoryId = Exclude<BuildingId, 'cabin' | 'storehouse' | 'sleigh'>;
 
@@ -96,9 +95,9 @@ export const KEY_SOUND = {
     tone(d, t + 0.11, 160, 0.2, { wave: 'triangle', decay: 0.13 });
   },
   built: (d: Desk, t: number) => chime(d, t, [72, 76, 79, 84], 0.08, 0.13),
-  day: (d: Desk, t: number) => tone(d, t, 1050, 0.05, { wave: 'triangle', decay: 0.05, to: 800 }),
+  month: (d: Desk, t: number) => tone(d, t, 1050, 0.05, { wave: 'triangle', decay: 0.05, to: 800 }),
   warning: (d: Desk, t: number) => chime(d, t, [84, 79, 84, 79, 84, 79], 0.13, 0.2),
-  won: (d: Desk, t: number) => chime(d, t, [67, 71, 74, 79, 83, 86, 91], 0.1, 0.17),
+  merry: (d: Desk, t: number) => chime(d, t, [67, 71, 74, 79, 83, 86, 91], 0.1, 0.17),
   wind(d: Desk, t: number) {
     for (let i = 0; i < 6; i++) hiss(d, t + i * 3.1, vary(420), 0.5, { attack: 1.4, decay: 2.6, q: 1.6, to: 760 });
   },
@@ -116,7 +115,7 @@ export const KEY_SOUND = {
     chime(d, t + 0.1, [74, 81, 86], 0.07, 0.15);
   },
   letter: (d: Desk, t: number) => chime(d, t, [76, 83, 81, 88], 0.14, 0.18),
-  lost(d: Desk, t: number) {
+  short(d: Desk, t: number) {
     [67, 66, 64, 59].forEach((m, i) => toyPiano(d, t + i * 0.32, midiToHz(m), 0.17));
   },
 } satisfies Record<string, (d: Desk, t: number) => void>;

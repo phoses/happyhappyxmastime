@@ -1,5 +1,5 @@
 import type { ItemId, ToyId } from '../../data/items';
-import type { Stage } from '../../mood';
+import type { Dream } from '../../mood';
 import type { Vec } from '../../sim/state';
 import { curve, oval, type Crayon, type SpritePlan } from '../crayon';
 import { C, EMBER, GLOW, TOOTH, VOID } from '../palette';
@@ -182,7 +182,7 @@ const TWIST: Partial<Record<ToyId, (c: Crayon, all: boolean) => void>> = {
   },
 };
 
-export const itemPlan = (item: ItemId, stage: Stage): SpritePlan => ({
+export const itemPlan = (item: ItemId, stage: Dream): SpritePlan => ({
   w: 28, h: 28, ox: 14, oy: 14, seed: 500 + item.length * 7 + item.charCodeAt(0),
   plain: true,
   draw: (c) => {

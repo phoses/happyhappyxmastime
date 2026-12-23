@@ -142,11 +142,24 @@ export class Crayon {
     return color[0] === '!' ? color.slice(1) : this.plain ? color : tint(color);
   }
 
-  private stroke(draw: (g: CanvasRenderingContext2D) => void, alpha: number, tooth: number): void {
+  /** `around` are the points that are drawn through. Only that part of the sheet is touched, which matters on a big one. */
+  private stroke(draw: (g: CanvasRenderingContext2D) => void, alpha: number, tooth: number, around: Vec[], margin: number): void {
     const { canvas, g } = this.layer;
+    const m = this.g.getTransform();
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of around) {
+      const [x, y] = [m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f];
+      [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    }
+    const pad = margin * Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+    x0 = Math.max(0, Math.floor(x0 - pad));
+    y0 = Math.max(0, Math.floor(y0 - pad));
+    const w = Math.min(canvas.width, Math.ceil(x1 + pad)) - x0;
+    const h = Math.min(canvas.height, Math.ceil(y1 + pad)) - y0;
+    if (!(w > 0 && h > 0)) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    g.setTransform(this.g.getTransform());
+    g.clearRect(x0, y0, w, h);
+    g.setTransform(m);
     g.lineCap = g.lineJoin = 'round';
     g.save();
     draw(g);
@@ -157,21 +170,27 @@ export class Crayon {
     g.globalAlpha = tooth;
     pattern.setTransform(new DOMMatrix().scale(this.scale * 0.6));
     g.fillStyle = pattern;
-    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillRect(x0, y0, w, h);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     this.g.save();
     this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.globalAlpha = alpha;
-    this.g.drawImage(canvas, 0, 0);
+    this.g.drawImage(canvas, x0, y0, w, h, x0, y0, w, h);
     this.g.restore();
   }
 
   /** A wobbly line, drawn twice like a child who wants to be sure. */
-  line(points: Vec[], { color = C.pencil, width = OUTLINE, alpha = 0.95, once = false }: LineStyle = {}): void {
+  line(points: Vec[], style: LineStyle = {}): void {
+    this.lines([points], style);
+  }
+
+  /** Many lines in one go. On a big sheet this is far quicker than one at a time. */
+  lines(all: Vec[][], { color = C.pencil, width = OUTLINE, alpha = 0.95, once = false }: LineStyle = {}): void {
+    if (!all.length) return;
     this.stroke((g) => {
       g.strokeStyle = this.ink(color);
-      for (let pass = 0; pass < (once ? 1 : 2); pass++) {
+      for (const points of all) for (let pass = 0; pass < (once ? 1 : 2); pass++) {
         const p = wobble(points, this.shared, this.own);
         const thick = drift(this.shared, p.length, 7);
         const base = width * (once ? 1 : pass ? 0.5 : 0.85);
@@ -184,7 +203,7 @@ export class Crayon {
           g.stroke();
         }
       }
-    }, alpha, 0.55);
+    }, alpha, 0.55, all.flat(), width * 2 + 4);
   }
 
   /** Straight edges that overshoot the corners a little. */
@@ -240,7 +259,7 @@ export class Crayon {
         g.lineTo(mid.x + nx + ux * reach, mid.y + ny + uy * reach + jitter);
         g.stroke();
       }
-    }, 1, 0.38);
+    }, 1, 0.38, shape, 8);
   }
 
   dot(x: number, y: number, r: number, color = C.pencil): void {

@@ -1,14 +1,14 @@
 // Every drawing on one page, for judging the look (style.md section 12). Not part of the finished build.
 import { BUILDINGS, type BuildingId } from './data/buildings';
 import { ITEMS, RAW } from './data/items';
-import { moodOf, setMood } from './mood';
+import type { Dream } from './mood';
 import { DRAWINGS_PER_SECOND, stamp, VARIANTS, type Sprite } from './render/crayon';
 import { C } from './render/palette';
 import { sprites } from './render/sprites';
 import type { Hat, Pose } from './render/sprites/elf';
 
-// /style-test.html?level=10 shows the drawings of the last level.
-setMood(moodOf(Number(new URLSearchParams(location.search).get('level') ?? 1), 'nightmare'));
+// /style-test.html?dream=1 shows the drawings at the edge of the dark, and ?dream=2 deep inside it.
+const dream = Number(new URLSearchParams(location.search).get('dream') ?? 0) as Dream;
 const canvas = document.querySelector<HTMLCanvasElement>('#sheet')!;
 const g = canvas.getContext('2d')!;
 const began = performance.now();
@@ -25,14 +25,14 @@ function put(name: string, w: number, h: number, size: number, pick: (n: number)
 }
 for (const kind of Object.keys(BUILDINGS) as BuildingId[]) {
   const stages = kind === 'sleigh' || kind === 'storehouse' ? ['rest'] as const : kind === 'cabin' ? ['plan', 'rest'] as const : ['plan', 'rest', 'work'] as const;
-  for (const st of stages) put(`${kind} ${st}`, kind === 'sleigh' ? 230 : 140, kind === 'sleigh' ? 176 : 140, 1, () => sprites.building(kind, st));
+  for (const st of stages) put(`${kind} ${st}`, kind === 'sleigh' ? 230 : 140, kind === 'sleigh' ? 176 : 140, 1, () => sprites.building(kind, st, dream));
 }
-for (const r of RAW) for (const k of [0, 1, 2]) put(r, 80, 90, 1, () => sprites.source(r, k));
-for (const p of ['stand', 'walk', 'sit'] as const) put(`santa ${p}`, 120, 150, 1.4, (n) => sprites.santa(p, n));
+for (const r of RAW) for (const k of [0, 1, 2]) put(r, 80, 90, 1, () => sprites.source(r, k, dream));
+for (const p of ['stand', 'walk', 'fly'] as const) put(`santa ${p}`, 120, 150, 1.4, (n) => sprites.santa(p, n, dream));
 for (const [i, hat] of (['idle', 'builder', 'gatherer', 'carrier'] as Hat[]).entries()) {
-  for (const p of ['stand', 'walk', 'work', 'carry', 'sleep'] as Pose[]) put(`${hat} ${p}`, 88, 118, 1.4, (n) => sprites.elf(hat, p, n, i));
+  for (const p of ['stand', 'walk', 'work', 'carry', 'sleep'] as Pose[]) put(`${hat} ${p}`, 88, 118, 1.4, (n) => sprites.elf(hat, p, n, i, dream));
 }
-for (const i of ITEMS) put(i, 82, 66, 2.3, () => sprites.item(i));
+for (const i of ITEMS) put(i, 82, 66, 2.3, () => sprites.item(i, dream));
 put('nightmare', 140, 140, 1, () => sprites.nightmare());
 const made = performance.now() - began;
 const height = y + row + 20;

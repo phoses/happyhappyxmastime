@@ -1,14 +1,14 @@
 import { expect } from 'vitest';
-import { LEVELS, type LevelDef } from '../src/data/levels';
+import { TUTORIAL, yearPlan, type Plan } from '../src/data/years';
 import { execute, type Command, type Outcome } from '../src/sim/commands';
 import { newGame, type GameState, type NodeRef } from '../src/sim/state';
 import { step } from '../src/sim/step';
 
-export const level1 = (): GameState => newGame(LEVELS[0]);
+export const practice = (): GameState => newGame(TUTORIAL);
 
-/** A small level with every building and toy, for rules that level 1 does not cover. */
-export const TEST_LEVEL: LevelDef = {
-  id: 8, name: 'Test', elves: 6, minimums: { top: 1 }, total: 1, toys: ['top', 'teddy', 'train', 'musicbox', 'robot', 'spider', 'doll', 'jack', 'heart'], buildings: LEVELS[7].buildings, seed: 5,
+/** A small place with every building and toy, for rules that the practice does not cover. */
+export const TEST_PLAN: Plan = {
+  elves: 6, minimums: { top: 1 }, total: 1, toys: ['top', 'teddy', 'train', 'musicbox', 'robot', 'spider', 'doll', 'jack', 'heart'], buildings: yearPlan('nightmare', 7).buildings, seed: 5,
   map: [
     '................',
     '.WW..........BB.',
@@ -30,7 +30,7 @@ export const TEST_LEVEL: LevelDef = {
 };
 
 export function run(s: GameState, seconds: number, each?: (s: GameState) => void): void {
-  for (let i = 0; i < seconds * 20 && !s.result; i++) {
+  for (let i = 0; i < seconds * 20; i++) {
     step(s);
     each?.(s);
   }

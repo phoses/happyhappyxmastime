@@ -12,7 +12,7 @@ export interface Hint { id: HintId; points: NodeRef[]; build?: BuildableId }
 /** The steps of the introduction, in order. */
 export const STEPS: HintId[] = ['sawmill', 'wood', 'store', 'paintkitchen', 'workshop', 'berries', 'planks', 'paint', 'sleigh'];
 
-/** The next thing a new player should do in level 1, or nothing. See mechanics.md section 14. */
+/** The next thing a new player should do in the practice place, or nothing. See mechanics.md section 14. */
 export function nextHint(s: GameState): Hint | undefined {
   const node = (kind: Parameters<typeof ofKind>[1]): NodeRef | undefined => {
     const b = ofKind(s, kind);

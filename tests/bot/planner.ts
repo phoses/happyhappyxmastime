@@ -1,13 +1,14 @@
 import { BUILDINGS, type BuildableId } from '../../src/data/buildings';
 import type { ItemId, RawId, Stock, ToyId } from '../../src/data/items';
-import type { LevelDef } from '../../src/data/levels';
 import { BLUEPRINTS } from '../../src/data/toys';
 import { affordable, canPlace, execute, type Command } from '../../src/sim/commands';
 import { elvesOn, idleElves } from '../../src/sim/elves';
 import { doorTiles, fieldTo } from '../../src/sim/flow';
-import { building, count, distance, index, newGame, nodeCenter, ofKind, sum, walkable, type GameState, type NodeRef, type Vec } from '../../src/sim/state';
+import { building, count, distance, index, nodeCenter, ofKind, sameNode, sum, walkable, type GameState, type NodeRef, type Vec } from '../../src/sim/state';
 import { step } from '../../src/sim/step';
 import { available, storehouse } from '../../src/sim/stock';
+import { EVE_TICK, YEAR_TICKS } from '../../src/data/tuning';
+import { seasonOf, yearOf } from '../../src/sim/calendar';
 import { bld, checkBooks, kind } from '../books';
 
 const MAKER: Partial<Record<ItemId, BuildableId>> = { plank: 'sawmill', paint: 'paintkitchen', cloth: 'spinnery', tin: 'stove', cog: 'cogworks', dread: 'kettle' };
@@ -17,11 +18,12 @@ interface Site { name: string; kind: BuildableId; makes: ItemId; near: () => Vec
 interface Link { from: string; to: string; item: ItemId; id?: number; toy?: ToyId }
 
 /**
- * Plays any level the way a careful person would: factories by their sources, workshops by the sleigh,
+ * Plays one year the way a careful person would, or until the list is full in the practice place: factories by their sources, workshops by the sleigh,
  * every ribbon once, then spare elves to wherever the most carrying is left. One command every `pace` seconds.
+ * What the village already has is taken into use first, and ribbons that no longer serve the plan are untied.
  */
-export function playPlanned(level: LevelDef, pace: number, watch = false, until = Infinity, santa = true): GameState {
-  const s = newGame(level);
+export function playYear(s: GameState, pace: number, watch = false, santa = true): { filled?: number } {
+  const year = yearOf(s);
   const sleigh = kind(s, 'sleigh');
   const store = kind(s, 'storehouse');
   const home = nodeCenter(s, sleigh)!;
@@ -68,36 +70,52 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
   sources.set('fuel', nearest('wood', store));
   const at = (name: string): NodeRef | undefined => sources.get(name) ?? sites.find((x) => x.name === name)?.ref;
 
+  const spareHouses = s.buildings.filter((b) => b.recipe);
+  /** A building of this kind that stands there already, if there is one left. */
+  const adopt = (kind: BuildableId, makes?: ItemId): NodeRef | undefined => {
+    const i = spareHouses.findIndex((b) => b.kind === kind && (!makes || (b.nextRecipe ?? b.recipe)!.out === makes));
+    return i < 0 ? undefined : bld(spareHouses.splice(i, 1)[0].id);
+  };
+  const tiedNow = (from: NodeRef | undefined, to: NodeRef | undefined): boolean => !!from && !!to && s.ribbons.some((r) => sameNode(r.from, from) && sameNode(r.to, to));
+  const pending = new Map<number, ToyId>();
+
   const factories: [ItemId, ItemId][] = [['plank', 'wood'], ['paint', 'berry'], ['cloth', 'wool'], ['tin', 'ore'], ['cog', 'tin'], ['dread', 'gloom']];
   for (const [item, from] of factories) {
     if (!demand.has(item)) continue;
     const def = BUILDINGS[MAKER[item]!];
-    const copies = Math.ceil((demand.get(item)! * def.recipe!.seconds) / 100);
+    const copies = Math.max(s.buildings.filter((b) => b.kind === MAKER[item]).length, Math.ceil((demand.get(item)! * def.recipe!.seconds) / 130));
     for (let i = 0; i < copies; i++) {
       const name = `${item}${i}`;
-      const supplier = from === 'tin' ? `tin${i % Math.max(1, Math.ceil((demand.get('tin')! * 3) / 100))}` : from;
-      sites.push({ name, kind: MAKER[item]!, makes: item, near: () => towards(nodeCenter(s, at(supplier)!)!, home, from === 'tin' ? 3.5 : 4) });
+      const ref = adopt(MAKER[item]!);
+      const stoves = sites.filter((x) => x.makes === 'tin');
+      const supplier = from === 'tin' ? (stoves.find((x) => tiedNow(x.ref, ref)) ?? stoves[i % stoves.length]).name : from;
+      sites.push({ name, kind: MAKER[item]!, makes: item, ref, near: () => towards(nodeCenter(s, at(supplier)!)!, home, from === 'tin' ? 3.5 : 4) });
       links.push({ from: supplier, to: name, item: from });
     }
   }
   const makers = (item: ItemId): string[] => sites.filter((x) => x.makes === item && !(item in BLUEPRINTS)).map((x) => x.name);
   const turn = new Map<ItemId, number>();
   let n = 0;
-  for (const t of toys) {
-    const copies = Math.ceil((demand.get(t)! * BLUEPRINTS[t].seconds) / 130);
-    for (let i = 0; i < copies; i++) {
-      const name = `${t}#${i}`;
+  const shops = toys.flatMap((t) => Array.from({ length: Math.ceil((demand.get(t)! * BLUEPRINTS[t].seconds) / 170) }, (_, i) => ({ t, name: `${t}#${i}`, ref: adopt('workshop', t) })));
+  for (const x of shops) {
+    x.ref ??= adopt('workshop');
+    if (x.ref && building(s, x.ref.id)!.recipe!.out !== x.t) pending.set(x.ref.id, x.t);
+  }
+  {
+    for (const { t, name, ref } of shops) {
       const inputs = Object.keys(BLUEPRINTS[t].in) as ItemId[];
       const from = inputs.map((item) => {
         if (item === 'wool') return 'wool';
         const m = makers(item);
+        const known = m.find((name) => tiedNow(at(name), ref));
+        if (known) return known;
         const k = turn.get(item) ?? 0;
         turn.set(item, k + 1);
         return m[k % m.length];
       });
       const spread = n++;
       sites.push({
-        name, kind: 'workshop', makes: t,
+        name, kind: 'workshop', makes: t, ref,
         near: () => {
           const c = from.map((f) => nodeCenter(s, at(f)!)!).reduce((a, b) => ({ x: a.x + b.x / from.length, y: a.y + b.y / from.length }), { x: 0, y: 0 });
           return towards(home, c, 5 + (spread % 2));
@@ -137,7 +155,7 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
     for (let y = 1; y < s.height - 2; y++) {
       for (let xx = 1; xx < s.width - 2; xx++) {
         const d = Math.hypot(xx + 1 - c.x, y + 1 - c.y);
-        if (d > 9 || (best && d >= best.d)) continue;
+        if (d > 16 || (best && d >= best.d)) continue;
         // Leaves a lane around every building.
         let clear = true;
         for (let dy = -1; dy < 3 && clear; dy++) for (let dx = -1; dx < 3 && clear; dx++) clear = walkable(s, xx + dx, y + dy);
@@ -171,6 +189,13 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
 
   const untied = (l: Link): boolean => l.id === undefined && !!at(l.from) && !!at(l.to) && !(l.toy && missing().get(l.toy) === 0) && !(l.to === 'store' && short(l.item) <= 0);
 
+  for (const l of links) {
+    const [a, b] = [at(l.from), at(l.to)];
+    const r = a && b && s.ribbons.find((x) => sameNode(x.from, a) && sameNode(x.to, b) && (l.to === 'sleigh' || x.item === l.item));
+    if (r) l.id = r.id;
+  }
+  const useless = s.ribbons.filter((r) => !links.some((l) => l.id === r.id)).map((r) => r.id);
+
   const next = (): Command | undefined => {
     // Nightmares first: Santa walks to wherever one is about to sit.
     const near = (p: Vec | undefined, q: Vec): boolean => !!p && distance(p, q) < 3;
@@ -179,6 +204,7 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
       const c = nodeCenter(s, bld(mare.target))!;
       if (!near(s.santa.pos, c) && !near(s.santa.target, c)) return { do: 'moveSanta', to: doorTiles(s, bld(mare.target)).sort((a, b) => distance(a, s.santa.pos) - distance(b, s.santa.pos))[0] };
     }
+    if (useless.length) return { do: 'removeRibbon', ribbon: useless.pop()! };
     // The storehouse has enough: its ribbon would only take half of everything.
     const idleLine = links.find((l) => l.to === 'store' && l.id !== undefined && short(l.item) <= 0);
     if (idleLine) return { do: 'removeRibbon', ribbon: idleLine.id! };
@@ -191,7 +217,7 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
     const site = order.find((x) => !x.ref);
     if (site && affordable(s, site.kind)) {
       const p = spot(site);
-      if (!p) throw new Error(`level ${level.id}: no room for ${site.name}`);
+      if (!p) throw new Error(`year ${year}: no room for ${site.name}`);
       return { do: 'place', kind: site.kind, at: p };
     }
     const loads = links.filter((l) => l.id !== undefined).map((l) => {
@@ -206,9 +232,10 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
     return undefined;
   };
 
-  const pending = new Map<number, ToyId>();
-  while (!s.result && s.tick < until) {
-    if (s.tick >= 100 && s.tick % Math.round(pace * 20) === 0) {
+  let filled: number | undefined;
+  while (yearOf(s) === year) {
+    // From Christmas Eve on there is no list to work for.
+    if (s.tick >= 100 && seasonOf(s) < EVE_TICK && s.tick % Math.round(pace * 20) === 0) {
       const print = [...pending][0];
       let c: Command | undefined;
       if (print) {
@@ -217,17 +244,19 @@ export function playPlanned(level: LevelDef, pace: number, watch = false, until 
       } else c = next();
       if (c) {
         const r = execute(s, c);
-        if (!r.ok) throw new Error(`level ${level.id}, ${s.tick / 20} s: ${JSON.stringify(c)} ${r.reason}`);
+        if (!r.ok) throw new Error(`year ${year}, ${seasonOf(s) / 20} s: ${JSON.stringify(c)} ${r.reason}`);
         if (c.do === 'place') {
           const site = order.find((x) => !x.ref)!;
           site.ref = bld(r.id!);
           if (site.kind === 'workshop' && building(s, r.id!)!.recipe!.out !== site.makes) pending.set(r.id!, site.makes as ToyId);
         } else if (c.do === 'ribbon') links.find(untied)!.id = r.id!;
-        else if (c.do === 'removeRibbon') delete links.find((l) => l.id === c.ribbon)!.id;
+        else if (c.do === 'removeRibbon') delete links.find((l) => l.id === c.ribbon)?.id;
       }
     }
     step(s);
     if (watch) checkBooks(s);
+    if (yearOf(s) === year && seasonOf(s) < EVE_TICK) filled = s.filled;
+    if (!s.road && (filled !== undefined || s.tick >= YEAR_TICKS)) break;
   }
-  return s;
+  return { filled };
 }

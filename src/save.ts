@@ -1,20 +1,16 @@
-import { LEVELS, ROAD_IDS, type Road } from './data/levels';
-import type { Result } from './sim/state';
+import { ROAD_IDS, yearPlan, type Road } from './data/years';
+import { YEAR_TICKS } from './data/tuning';
+import { terms, type GameState } from './sim/state';
+import { pack, unpack, type Village } from './sim/village';
 
-/** Still the game's first name, so that nobody's progress is lost. */
+/** Still the game's first name, so that nobody's village is lost. */
 const KEY = 'elfctrio.save.v1';
 
-export interface Progress {
-  /** The highest level the player may start. */
-  unlocked: number;
-  best: Record<number, { stars: number; toys: number }>;
-}
-
 export interface Save {
-  /** The road chosen after level 1. Missing until then. */
+  /** The difficulty played last. Missing until the player has chosen. */
   road?: Road;
-  /** Each road has its own progress. Level 1 belongs to both. */
-  roads: Record<Road, Progress>;
+  /** Each difficulty has a village of its own, as it was a moment ago. */
+  villages: Partial<Record<Road, Village>>;
   settings: Settings;
 }
 
@@ -26,39 +22,32 @@ export interface Settings {
   calm: boolean;
 }
 
-const start = (): Progress => ({ unlocked: 1, best: {} });
-const fresh = (): Save => ({ roads: { christmas: start(), nightmare: start() }, settings: { music: 0.7, effects: 0.8, calm: false } });
-const level = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
-const whole = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const fresh = (): Save => ({ villages: {}, settings: { music: 0.7, effects: 0.8, calm: false } });
+const portion = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 
-function progress(raw: Partial<Progress> | undefined): Progress {
-  const out = start();
-  if (whole(raw?.unlocked, 1, LEVELS.length)) out.unlocked = raw.unlocked;
-  for (const { id } of LEVELS) {
-    const b = raw?.best?.[id];
-    if (b && whole(b.stars, 1, 3) && whole(b.toys, 1, 1e6)) out.best[id] = { stars: b.stars, toys: b.toys };
-  }
-  return out;
+/** From when the game had levels: the village of level 2 becomes the one of year 1, and so on. */
+interface OldProgress { unlocked: number; villages: Record<number, Village & { level: number }> }
+function fromLevels(road: Road, old: OldProgress | undefined): Village | undefined {
+  const v = old?.villages?.[old.unlocked];
+  if (!v || !Number.isInteger(v.level) || v.level < 2 || v.level > 10) return undefined;
+  const { level, ...rest } = v;
+  return { ...rest, road, tick: (level - 2) * YEAR_TICKS, past: [], goal: terms(yearPlan(road, level - 1)).goal };
 }
 
 /** Anything missing or broken in the save is ignored instead of crashing the game. */
 export function load(storage: Pick<Storage, 'getItem'>): Save {
   const out = fresh();
   try {
-    const raw = JSON.parse(storage.getItem(KEY) ?? 'null') as (Partial<Save> & Partial<Progress>) | null;
+    const raw = JSON.parse(storage.getItem(KEY) ?? 'null') as (Partial<Save> & { roads?: Partial<Record<Road, OldProgress>> }) | null;
     if (!raw || typeof raw !== 'object') return out;
-    if (raw.roads) {
-      for (const r of ROAD_IDS) out.roads[r] = progress(raw.roads[r]);
-      if (ROAD_IDS.includes(raw.road as Road)) out.road = raw.road;
-    } else {
-      // From before there were two roads: it all counts as Christmas, and level 1 as both.
-      const old = progress(raw);
-      out.roads.christmas = old;
-      if (old.best[1]) out.roads.nightmare = { unlocked: 2, best: { 1: old.best[1] } };
+    for (const road of ROAD_IDS) {
+      const village = raw.villages?.[road] ?? fromLevels(road, raw.roads?.[road]);
+      if (village?.road === road && unpack(village)) out.villages[road] = village;
     }
+    if (ROAD_IDS.includes(raw.road as Road)) out.road = raw.road;
     const set = raw.settings;
-    if (level(set?.music)) out.settings.music = set.music;
-    if (level(set?.effects)) out.settings.effects = set.effects;
+    if (portion(set?.music)) out.settings.music = set.music;
+    if (portion(set?.effects)) out.settings.effects = set.effects;
     if (typeof set?.calm === 'boolean') out.settings.calm = set.calm;
   } catch {
     return fresh();
@@ -74,26 +63,14 @@ export function store(storage: Pick<Storage, 'setItem'>, save: Save): void {
   }
 }
 
-function improve(p: Progress, level: number, r: Result): Progress {
-  const old = p.best[level];
-  return {
-    unlocked: Math.min(LEVELS.length, Math.max(p.unlocked, level + 1)),
-    best: { ...p.best, [level]: { stars: Math.max(old?.stars ?? 0, r.stars), toys: Math.max(old?.toys ?? 0, r.delivered) } },
-  };
-}
+/** Remembers the village as it is now. The practice place is not worth remembering. */
+export const keep = (save: Save, s: GameState): Save =>
+  s.road ? { ...save, road: s.road, villages: { ...save.villages, [s.road]: pack(s) } } : save;
 
-export function record(save: Save, road: Road, level: number, r: Result): Save {
-  if (!r.won) return save;
-  const roads = { ...save.roads };
-  for (const id of ROAD_IDS) if (id === road || level === 1) roads[id] = improve(roads[id], level, r);
-  return { ...save, roads };
-}
+export const villageIn = (save: Save, road: Road): GameState | undefined => unpack(save.villages[road]);
 
-/** Level 1 is done, so there is a road to choose. */
-export const canChoose = (save: Save): boolean => save.roads.christmas.unlocked > 1;
-
-/** The index of the first level on this road that is open but not won yet. */
-export function nextLevel(p: Progress): number {
-  const i = LEVELS.findIndex((l) => l.id <= p.unlocked && !p.best[l.id]);
-  return i < 0 ? 0 : i;
+/** The next visit to this difficulty begins on empty snow. */
+export function leaveVillage(save: Save, road: Road): Save {
+  const { [road]: _, ...villages } = save.villages;
+  return { ...save, villages };
 }

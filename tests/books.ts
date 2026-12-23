@@ -14,6 +14,7 @@ export function checkBooks(s: GameState): void {
       const inn = s.elves.reduce((n, e) => n + (e.holdIn?.building === b.id && e.holdIn.item === i ? e.holdIn.count : 0), 0);
       const out = s.elves.reduce((n, e) => n + (e.holdOut?.building === b.id && e.holdOut.item === i ? e.holdOut.count : 0), 0);
       if (count(b.reservedIn, i) !== inn || count(b.reservedOut, i) !== out) throw new Error(`tick ${s.tick}: reservations of ${i} at ${b.kind} are off`);
+      if (count(b.odd, i) < 0 || count(b.odd, i) > count(b.input, i) + count(b.output, i)) throw new Error(`tick ${s.tick}: ${count(b.odd, i)} odd ${i} at ${b.kind}`);
       if (count(b.output, i) < out) throw new Error(`tick ${s.tick}: ${i} promised twice at ${b.kind}`);
     }
   }

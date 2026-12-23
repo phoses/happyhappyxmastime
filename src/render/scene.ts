@@ -1,20 +1,24 @@
 import { BUILDINGS, type BuildableId } from '../data/buildings';
-import type { ItemId } from '../data/items';
+import type { ItemId, Stock } from '../data/items';
 import { BUILDING_NAMES } from '../data/strings';
-import { CHEER_RADIUS, LEVEL_TICKS, MARE_FLEES_AFTER, MARE_RADIUS, TICKS_PER_SECOND } from '../data/tuning';
+import { CHEER_RADIUS, EVE_TICK, MARE_FLEES_AFTER, TICKS_PER_SECOND, YEAR_TICKS } from '../data/tuning';
+import { santaAway, seasonOf, yearOf } from '../sim/calendar';
+import { depthAt, type Patch } from '../sim/dread';
 import { elvesOn } from '../sim/elves';
 import { factoryState, missingItems } from '../sim/factories';
 import {
-  nodeCenter, sameNode, sum,
+  count, nodeCenter, sameNode, sum,
   type Building, type Elf, type GameState, type Mare, type NodeRef, type Ribbon, type Source, type Vec,
 } from '../sim/state';
 import { carriable, ribbonItem } from '../sim/stock';
+import { dim, dreamOf, findDark, onlyInDark, TILE_CIRCLE } from './dark';
 import { curve, DRAWINGS_PER_SECOND, random, stamp, VARIANTS, wobble, type Sprite } from './crayon';
 import type { Effects } from './effects';
-import { ground } from './ground';
+import { drawDarkFog, drawFog, FOG_COLOR, hidingPlaces } from './fog';
+import { darkGround, ground } from './ground';
 import { drawItem } from './items';
 import { toScreen, viewToWorld, type Camera } from './iso';
-import { mix, mood } from '../mood';
+import { mood, type Dream } from '../mood';
 import { C, ITEM_COLORS } from './palette';
 import { sprites } from './sprites';
 import { SHOWCASE } from './sprites/buildings';
@@ -41,6 +45,8 @@ export interface View {
   still: boolean;
   /** How hard it is snowing, from 0 to 1. */
   storm: number;
+  /** After New Year last year's fog melts: how far it has come, from 0 to 1. */
+  melting?: number;
 }
 
 /** How high above the middle of its footprint each building reaches, for signs and for pointing at it. */
@@ -177,17 +183,36 @@ function glowAround(g: CanvasRenderingContext2D, p: Vec, rx: number, ry: number)
   g.globalAlpha = 1;
 }
 
-function drawBuilding(g: CanvasRenderingContext2D, b: Building, v: View, glow: boolean): void {
+/** What a sleigh leaves behind. Toys can still be stacked here for next year. */
+function tracks(g: CanvasRenderingContext2D): void {
+  g.strokeStyle = C.shadow;
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(-58 + side * 14, side * 13);
+    g.quadraticCurveTo(4, side * 17 - 2, 66 + side * 8, side * 11 - 4);
+    g.stroke();
+  }
+}
+
+/** One entry for each toy of a pile, the ones that were made in the dark first. */
+export const toysIn = (stock: Stock, odd: Stock): { toy: ItemId; stage: Dream }[] =>
+  (Object.keys(stock) as ItemId[]).flatMap((toy) => Array.from({ length: stock[toy]! }, (_, i) => ({ toy, stage: i < count(odd, toy) ? 2 : 0 as Dream })));
+
+function drawBuilding(g: CanvasRenderingContext2D, s0: GameState, b: Building, v: View, glow: boolean, gone: boolean): void {
   const mid = toScreen(b.at.x + b.size / 2, b.at.y + b.size / 2);
+  const dream = dreamOf(s0, { x: b.at.x + b.size / 2, y: b.at.y + b.size / 2 });
+  const stage = dream ? 2 : 0;
   const busy = factoryState(b) === 'working';
   const now = version(v, b.id);
   if (glow) glowAround(g, mid, b.size * 40, b.size * 20);
 
   if (b.workLeft > 0) {
     // The sketch is coloured in from the ground up.
-    stamp(g, sprites.building(b.kind, 'plan')[now], mid.x, mid.y);
+    stamp(g, sprites.building(b.kind, 'plan', dream)[now], mid.x, mid.y);
     const done = 1 - b.workLeft / (BUILDINGS[b.kind].work * TICKS_PER_SECOND);
-    const s = sprites.building(b.kind, 'rest')[now];
+    const s = sprites.building(b.kind, 'rest', dream)[now];
     const bottom = mid.y - s.oy + s.h;
     const top = bottom - (s.h - 6) * done;
     g.save();
@@ -198,7 +223,7 @@ function drawBuilding(g: CanvasRenderingContext2D, b: Building, v: View, glow: b
     g.clip();
     stamp(g, s, mid.x, mid.y);
     g.restore();
-    if (b.kind === 'workshop') drawItem(g, (b.nextRecipe ?? b.recipe)!.out, mid.x + SHOWCASE.x, mid.y + SHOWCASE.y, 20, now);
+    if (b.kind === 'workshop') drawItem(g, (b.nextRecipe ?? b.recipe)!.out, mid.x + SHOWCASE.x, mid.y + SHOWCASE.y, 20, now, stage);
     return;
   }
 
@@ -208,19 +233,19 @@ function drawBuilding(g: CanvasRenderingContext2D, b: Building, v: View, glow: b
   g.save();
   g.translate(mid.x, mid.y);
   g.scale(swell * (2 - bounce), swell * bounce);
-  stamp(g, sprites.building(b.kind, busy ? 'work' : 'rest')[now], 0, 0);
+  if (gone) tracks(g);
+  else stamp(g, sprites.building(b.kind, busy ? 'work' : 'rest', dream)[now], 0, 0);
   g.restore();
 
-  if (b.kind === 'workshop') drawItem(g, (b.nextRecipe ?? b.recipe)!.out, mid.x + SHOWCASE.x, mid.y + SHOWCASE.y, 20, now);
+  if (b.kind === 'workshop') drawItem(g, (b.nextRecipe ?? b.recipe)!.out, mid.x + SHOWCASE.x, mid.y + SHOWCASE.y, 20, now, stage);
   if (b.kind === 'cabin') label(g, ['z', 'z z', 'z z z'][Math.floor(v.time * 1.2) % 3], mid.x + 44, mid.y - 84, 15);
   if (b.kind === 'sleigh') {
     // The pile of toys grows: this is what the player is working for.
-    const toys = (Object.keys(b.input) as ItemId[]).flatMap((i) => Array<ItemId>(b.input[i]!).fill(i));
     const PER_ROW = 9;
-    toys.slice(-54).forEach((t, i) => {
+    toysIn(b.input, b.odd).slice(-54).forEach((t, i) => {
       const row = Math.floor(i / PER_ROW);
       const col = i % PER_ROW;
-      drawItem(g, t, mid.x - 46 + col * 11.5 + (row % 2) * 5, mid.y - 22 - row * 7 + Math.abs(col - 4) * 1.6, 20, 0);
+      drawItem(g, t.toy, mid.x - 46 + col * 11.5 + (row % 2) * 5, mid.y - 22 - row * 7 + Math.abs(col - 4) * 1.6, 20, 0, t.stage);
     });
   }
 }
@@ -257,10 +282,10 @@ function drawSigns(g: CanvasRenderingContext2D, b: Building, v: View): void {
   label(g, state === 'full' ? '!' : '?', mid.x + w / 2 - 9, y + bob, 17);
 }
 
-function drawSource(g: CanvasRenderingContext2D, src: Source, t: Vec, glow: boolean, v: View): void {
+function drawSource(g: CanvasRenderingContext2D, s: GameState, src: Source, t: Vec, glow: boolean, v: View): void {
   const p = toScreen(t.x + 0.5, t.y + 0.5);
   if (glow) glowAround(g, p, 34, 17);
-  stamp(g, sprites.source(src.item, t.x * 2 + t.y)[version(v, t.x + t.y * 2)], p.x, p.y);
+  stamp(g, sprites.source(src.item, t.x * 2 + t.y, dreamOf(s, { x: t.x + 0.5, y: t.y + 0.5 }))[version(v, t.x + t.y * 2)], p.x, p.y);
 }
 
 function hatOf(e: Elf): Hat {
@@ -292,7 +317,7 @@ function drawElf(g: CanvasRenderingContext2D, s: GameState, e: Elf, pos: Vec, v:
   p.y += (e.look % 7) - 3;
   const { walking, left } = motion(v, e.id, e.pos);
   const beat = Math.floor(v.time * DRAWINGS_PER_SECOND) + e.look;
-  const cheered = Math.hypot(e.pos.x - s.santa.pos.x, e.pos.y - s.santa.pos.y) < 1.6;
+  const cheered = !santaAway(s) && Math.hypot(e.pos.x - s.santa.pos.x, e.pos.y - s.santa.pos.y) < 1.6;
   let pose: Pose = 'stand';
   if (e.carry) pose = walking ? 'carry' : 'hold';
   else if (walking) pose = 'walk';
@@ -303,10 +328,10 @@ function drawElf(g: CanvasRenderingContext2D, s: GameState, e: Elf, pos: Vec, v:
   const jump = v.effects.jump(v.time, e.look);
   const drawing = pose === 'work' ? Math.floor(beat / 2) : beat;
   const now = version(v, e.id);
-  figure(g, sprites.elf(hatOf(e), pose, drawing, e.look)[now], p.x, p.y - jump, left);
+  figure(g, sprites.elf(hatOf(e), pose, drawing, e.look, dreamOf(s, pos))[now], p.x, p.y - jump, left);
   if (e.carry) {
     const lift = pose === 'carry' && drawing % 2 ? 3.5 : 0;
-    for (let i = 0; i < e.carry.count; i++) drawItem(g, e.carry.item, p.x + (i - (e.carry.count - 1) / 2) * 15, p.y - 53 - lift - jump, 20, now);
+    for (let i = 0; i < e.carry.count; i++) drawItem(g, e.carry.item, p.x + (i - (e.carry.count - 1) / 2) * 15, p.y - 53 - lift - jump, 20, now, i < (e.carry.odd ?? 0) ? 2 : 0);
   } else if (pose === 'sleep') {
     label(g, ['z', 'z z', ''][Math.floor(v.time * 1.3 + e.look) % 3], p.x + 17, p.y - 46, 13);
   } else if (e.phase === 'wait' && e.timer > 10) {
@@ -317,21 +342,28 @@ function drawElf(g: CanvasRenderingContext2D, s: GameState, e: Elf, pos: Vec, v:
 function drawSanta(g: CanvasRenderingContext2D, s: GameState, pos: Vec, v: View): void {
   const p = toScreen(pos.x, pos.y);
   const { walking, left } = motion(v, SANTA_ID, s.santa.pos);
-  figure(g, sprites.santa(walking ? 'walk' : 'stand', Math.floor(v.time * DRAWINGS_PER_SECOND))[version(v, 1)], p.x, p.y, left);
+  figure(g, sprites.santa(walking ? 'walk' : 'stand', Math.floor(v.time * DRAWINGS_PER_SECOND), dreamOf(s, pos))[version(v, 1)], p.x, p.y, left);
+}
+
+/** How far elves are slow. Overlapping patches each show their own line. */
+function drawEdge(g: CanvasRenderingContext2D, d: Patch, v: View): void {
+  const p = toScreen(d.at.x, d.at.y);
+  g.globalAlpha = 0.4;
+  g.strokeStyle = '#B98BE8';
+  g.lineWidth = 2.5;
+  g.setLineDash([4, 12]);
+  g.lineDashOffset = v.still ? 0 : v.time * 5;
+  g.beginPath();
+  g.ellipse(p.x, p.y, d.size * TILE_CIRCLE, (d.size * TILE_CIRCLE) / 2, 0, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  g.globalAlpha = 1;
 }
 
 function drawMare(g: CanvasRenderingContext2D, s: GameState, m: Mare, v: View): void {
   const pos = lerpPos(v, m.id, m.pos);
   const p = toScreen(pos.x, pos.y);
   const fade = 1 - m.scared / (MARE_FLEES_AFTER * TICKS_PER_SECOND);
-  g.globalAlpha = 0.55;
-  g.strokeStyle = '#7A4BB0';
-  g.lineWidth = 3;
-  g.setLineDash([4, 10]);
-  g.beginPath();
-  g.ellipse(p.x, p.y, MARE_RADIUS * 45.25, MARE_RADIUS * 22.6, 0, 0, Math.PI * 2);
-  g.stroke();
-  g.setLineDash([]);
   g.globalAlpha = 0.25 + 0.7 * fade;
   // It shivers when Santa comes close.
   const shake = m.scared && !v.still ? Math.sin(v.time * 60) * 4 : 0;
@@ -363,11 +395,14 @@ export function drawWarnings(g: CanvasRenderingContext2D, s: GameState, v: View)
   }
 }
 
-/** Somebody watches from outside the paper. The better the dream, the fewer. */
-function watchers(g: CanvasRenderingContext2D, v: View): void {
+/** Somebody watches from the fog, where the dark has come close. */
+function watchers(g: CanvasRenderingContext2D, s: GameState, v: View): void {
   const r = random(63);
-  for (let i = 0; i < Math.round(mood() * 18); i++) {
-    const [x, y, size, beat] = [r() * v.width, r() * v.height, 4 + r() * 7, r() * 9];
+  const CLOSE = 5;
+  for (const [i, place] of hidingPlaces().entries()) {
+    const [size, beat] = [5 + r() * 8, r() * 9];
+    if (i >= mood() * 30 && depthAt(s, place) < -CLOSE) continue;
+    const { x, y } = toScreen(place.x, place.y);
     const open = v.still ? 1 : Math.min(1, Math.max(0, Math.sin(v.time * 0.5 + beat) * 3));
     if (open <= 0) continue;
     g.fillStyle = mood() >= 0.85 ? '#E8402F' : '#FFE36B';
@@ -377,7 +412,7 @@ function watchers(g: CanvasRenderingContext2D, v: View): void {
   }
 }
 
-/** In the later levels only Santa carries a light. */
+/** Deep in the dream only Santa carries a light. */
 function darkness(g: CanvasRenderingContext2D, v: View, santa: Vec): void {
   const deep = Math.max(0, mood() - 0.2) * 0.46;
   if (deep <= 0) return;
@@ -395,9 +430,12 @@ function darkness(g: CanvasRenderingContext2D, v: View, santa: Vec): void {
   g.restore();
 }
 
-/** From morning paper to a blue evening. The player feels the time without looking at the clock. */
+/** From morning paper to the blue evening of Christmas, and back. The player feels the time of year without looking at the calendar. */
 function evening(g: CanvasRenderingContext2D, s: GameState, v: View): void {
-  const t = Math.max(0, s.tick / LEVEL_TICKS - 0.25) / 0.75;
+  const part = seasonOf(s) / YEAR_TICKS;
+  const eve = EVE_TICK / YEAR_TICKS;
+  // The very first year begins in the morning. After that it gets light again in January.
+  const t = Math.min(1, Math.max(0, (part - 0.25) / (eve - 0.25), yearOf(s) > 1 ? 1 - part / 0.08 : 0));
   if (t <= 0) return;
   const deep = t * (1 - mood() * 0.75);
   const at = (a: number, b: number): number => Math.round(a + (b - a) * deep);
@@ -428,18 +466,24 @@ function evening(g: CanvasRenderingContext2D, s: GameState, v: View): void {
 export function drawScene(g: CanvasRenderingContext2D, s: GameState, v: View): void {
   const { camera: cam } = v;
   g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-  g.fillStyle = mix('#EFE8D6', '#2A1F36', Math.min(1, mood() * 1.15));
+  g.fillStyle = FOG_COLOR;
   g.fillRect(0, 0, v.width, v.height);
-  watchers(g, v);
   g.setTransform(v.dpr * cam.zoom, 0, 0, v.dpr * cam.zoom, v.dpr * (v.width / 2 - cam.x * cam.zoom), v.dpr * (v.height / 2 - cam.y * cam.zoom));
   g.imageSmoothingQuality = 'high';
 
-  stamp(g, ground(s), 0, 0);
+  const paper = ground(s);
+  g.drawImage(paper.canvas, -paper.ox, -paper.oy, paper.w, paper.h);
+  // On top of it, wherever a nightmare has spread, its other face.
+  const dark = findDark(s, v);
+  if (dark) {
+    const other = darkGround(s);
+    onlyInDark(g, (to) => to.drawImage(other.canvas, -other.ox, -other.oy, other.w, other.h));
+  }
   for (let y = 0; y < s.height; y++) {
     for (let x = 0; x < s.width; x++) {
       if (!s.tiles[y * s.width + x].path) continue;
       const p = toScreen(x + 0.5, y + 0.5);
-      stamp(g, sprites.path(x * 2 + y)[0], p.x, p.y);
+      stamp(g, sprites.path(x * 2 + y, dreamOf(s, { x: x + 0.5, y: y + 0.5 }))[0], p.x, p.y);
     }
   }
   if (v.ghost) {
@@ -454,7 +498,8 @@ export function drawScene(g: CanvasRenderingContext2D, s: GameState, v: View): v
   // Santa's cheer
   const santa = lerpPos(v, SANTA_ID, s.santa.pos);
   const sp = toScreen(santa.x, santa.y);
-  for (let i = 0; i < 16; i++) {
+  const away = santaAway(s);
+  for (let i = 0; i < (away ? 0 : 16); i++) {
     const a = (i / 16) * Math.PI * 2 + (v.still ? 0 : v.time * 0.25);
     g.globalAlpha = 0.75;
     stamp(g, sprites.star()[version(v, i)], sp.x + Math.cos(a) * CHEER_RADIUS * 45.25, sp.y + Math.sin(a) * CHEER_RADIUS * 22.6, 0.75);
@@ -472,19 +517,25 @@ export function drawScene(g: CanvasRenderingContext2D, s: GameState, v: View): v
   const things: { depth: number; draw: () => void }[] = [];
   for (const b of s.buildings) {
     const ref: NodeRef = { kind: 'building', id: b.id };
-    things.push({ depth: b.at.x + b.at.y + b.size, draw: () => drawBuilding(g, b, v, glows(ref)) });
+    things.push({ depth: b.at.x + b.at.y + b.size, draw: () => drawBuilding(g, s, b, v, glows(ref), away && b.kind === 'sleigh') });
   }
   for (const src of s.sources) {
     const glow = glows({ kind: 'source', id: src.id });
-    for (const t of src.tiles) things.push({ depth: t.x + t.y + 1, draw: () => drawSource(g, src, t, glow, v) });
+    for (const t of src.tiles) things.push({ depth: t.x + t.y + 1, draw: () => drawSource(g, s, src, t, glow, v) });
   }
   for (const e of s.elves) {
     const p = lerpPos(v, e.id, e.pos);
     things.push({ depth: p.x + p.y, draw: () => drawElf(g, s, e, p, v) });
   }
-  things.push({ depth: santa.x + santa.y, draw: () => drawSanta(g, s, santa, v) });
+  if (!away) things.push({ depth: santa.x + santa.y, draw: () => drawSanta(g, s, santa, v) });
   things.sort((a, b) => a.depth - b.depth);
   for (const t of things) t.draw();
+  drawFog(g, s, v.time, v.still, v.melting);
+  if (dark || mood() > 0) {
+    onlyInDark(g, (to) => drawDarkFog(to, s, v.time, v.still, v.melting), mood());
+    dim(g, v, away ? undefined : sp, CHEER_RADIUS);
+    watchers(g, s, v);
+  }
   v.effects.draw(g, v.time);
 
   if (v.ghost) {
@@ -506,6 +557,7 @@ export function drawScene(g: CanvasRenderingContext2D, s: GameState, v: View): v
   // The evening comes before the signs, which must stay easy to read.
   evening(g, s, v);
   darkness(g, v, sp);
+  if (dark) for (const d of s.dark) drawEdge(g, d, v);
   for (const m of s.mares) drawMare(g, s, m, v);
   for (const b of s.buildings) drawSigns(g, b, v);
   for (const r of s.ribbons) drawTag(g, s, r, strong(r));

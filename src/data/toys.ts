@@ -1,6 +1,7 @@
-import type { Recipe, ToyId } from './items';
+import { BUILDINGS } from './buildings';
+import type { ItemId, Recipe, ToyId } from './items';
 
-/** mechanics.md section 8. The level decides which of them are wished for. */
+/** mechanics.md section 8. The year decides which of them are wished for. */
 export const BLUEPRINTS: Record<ToyId, Recipe> = {
   top: { in: { plank: 1, paint: 1 }, out: 'top', seconds: 4 },
   teddy: { in: { cloth: 2, wool: 1 }, out: 'teddy', seconds: 6 },
@@ -13,3 +14,13 @@ export const BLUEPRINTS: Record<ToyId, Recipe> = {
   jack: { in: { plank: 2, cog: 1, dread: 1 }, out: 'jack', seconds: 10 },
   heart: { in: { tin: 1, paint: 1, dread: 2 }, out: 'heart', seconds: 12 },
 };
+
+const RECIPES = [...Object.values(BUILDINGS).flatMap((b) => b.recipe ?? []), ...Object.values(BLUEPRINTS)];
+const GATHER = 3.8;
+const CARRY = 2.3;
+/** Elf time for one item, brought to where it is needed, with every leg 6 tiles long. mechanics.md section 12. */
+export function elfSeconds(item: ItemId): number {
+  const recipe = RECIPES.find((r) => r.out === item);
+  if (!recipe) return GATHER;
+  return (Object.entries(recipe.in) as [ItemId, number][]).reduce((a, [i, n]) => a + n * elfSeconds(i), CARRY);
+}

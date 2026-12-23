@@ -25,6 +25,7 @@ export class Controls {
   onRefused: (r: ReasonId) => void = () => {};
   onChoice: (c: { items: ItemId[]; at: Vec } | undefined) => void = () => {};
   onPause: () => void = () => {};
+  onLetter: () => void = () => {};
   onMute: () => void = () => {};
   onWholeMap: () => void = () => {};
   onZoom: () => void = () => {};
@@ -308,6 +309,8 @@ export class Controls {
     if (this.game.mode !== 'play') return;
     if (e.code === 'Escape') this.clear();
     if (e.code === 'KeyV') this.onWholeMap();
+    if (e.code === 'KeyN') this.game.skip();
+    if (e.code === 'KeyL') this.onLetter();
     if (e.code === 'Delete' || e.code === 'Backspace') this.removeSelected();
     const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
     const kind = digit && this.game.state.available[Number(digit[1]) - 1];

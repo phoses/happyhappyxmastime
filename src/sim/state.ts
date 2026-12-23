@@ -1,14 +1,17 @@
 import { BUILDINGS, type BuildableId, type BuildingId } from '../data/buildings';
 import { TOYS, type ItemId, type RawId, type Recipe, type Stock, type ToyId } from '../data/items';
-import type { LevelDef } from '../data/levels';
+import type { Plan, Road } from '../data/years';
+import { FOG } from '../data/maps';
 import { BLUEPRINTS } from '../data/toys';
 import { START_WOOD, TICKS_PER_SECOND } from '../data/tuning';
+import type { Patch } from './dread';
 import { nextRandom } from './rng';
 
 export interface Vec { x: number; y: number }
 export type NodeRef = { kind: 'building'; id: number } | { kind: 'source'; id: number };
 
-export type Terrain = 'snow' | 'deep' | 'lake' | 'source';
+/** Fog is snow so thick that nobody can see or go there. Every New Year clears some of it away. */
+export type Terrain = 'snow' | 'deep' | 'lake' | 'source' | 'fog';
 export interface Tile {
   terrain: Terrain;
   /** How many times an elf has stepped here. */
@@ -33,6 +36,8 @@ export interface Building {
   output: Stock;
   reservedIn: Stock;
   reservedOut: Stock;
+  /** How many of the toys in here were made in the dark, and show it. */
+  odd: Stock;
   recipe?: Recipe;
   /** The recipe that takes over after the current toy. */
   nextRecipe?: Recipe;
@@ -77,7 +82,8 @@ export interface Elf {
   task?: Task;
   phase: Phase;
   timer: number;
-  carry?: { item: ItemId; count: number };
+  /** `odd`: how many of them were made in the dark. */
+  carry?: { item: ItemId; count: number; odd?: number };
   holdIn?: Reservation;
   holdOut?: Reservation;
   look: number;
@@ -93,14 +99,16 @@ export interface Mare {
 }
 
 export interface Result {
-  won: boolean;
+  /** Every wish on the list is in the sleigh. */
+  full: boolean;
   stars: number;
-  /** Time that was still left when the sleigh was full. */
-  secondsLeft: number;
-  delivered: number;
+  toys: number;
+  wished: number;
   missing: { toy: ToyId; count: number }[];
   missingTotal: number;
 }
+/** What is remembered of a Christmas. */
+export type Past = Pick<Result, 'toys' | 'wished' | 'stars'>;
 
 export type GameEvent =
   | { type: 'built'; building: number }
@@ -109,14 +117,18 @@ export type GameEvent =
   | { type: 'storm'; phase: 'soon' | 'begins' | 'ends' }
   | { type: 'letter'; toy: ToyId; count: number }
   | { type: 'mare'; phase: 'comes' | 'sits' | 'gone'; at: Vec }
-  | { type: 'finished' };
+  | { type: 'filled' }
+  | { type: 'christmas'; toys: Stock; odd: Stock; result: Result }
+  | { type: 'newYear' };
 
 export type ReasonId =
   | 'outside' | 'occupied' | 'blocksWay' | 'notAvailable' | 'noMaterials' | 'cabinLimit' | 'cannotDemolish'
-  | 'notWanted' | 'chooseItem' | 'exists' | 'noIdleElf' | 'missing' | 'over';
+  | 'notWanted' | 'chooseItem' | 'exists' | 'noIdleElf' | 'missing';
 
 export interface GameState {
-  level: number;
+  /** The difficulty. The practice place has none, and wishes for the same every year. */
+  road?: Road;
+  /** Time since the very first New Year. The year and the date follow from it, see calendar.ts. */
   tick: number;
   width: number;
   height: number;
@@ -131,19 +143,24 @@ export interface GameState {
   available: BuildableId[];
   toys: ToyId[];
   goal: { minimums: Partial<Record<ToyId, number>>; total: number };
-  /** Starting times of blizzards and of the late letter, in ticks. */
+  /** When the list became full, if it is, in ticks since New Year. */
+  filled?: number;
+  /** Every Christmas so far, oldest first. */
+  past: Past[];
+  /** Starting times of blizzards and of the late letter, in ticks since New Year. */
   storms: number[];
   letter?: number;
-  /** When nightmares set out, in ticks, and the ones that are here. */
+  /** When nightmares set out, in ticks since New Year, and the ones that are here. */
   nights: number[];
   mares: Mare[];
+  /** What they have turned into a nightmare. It outlives them for a while. */
+  dark: Patch[];
   cabins: number;
   nextId: number;
   rng: number;
   /** Bookkeeping that lets the tests prove no item is ever lost. */
   ledger: { gained: Stock; used: Stock };
   events: GameEvent[];
-  result?: Result;
 }
 
 const SOURCE_CHARS: Record<string, RawId> = { W: 'wood', O: 'ore', S: 'wool', B: 'berry', G: 'gloom' };
@@ -189,9 +206,10 @@ export function addBuilding(s: GameState, kind: BuildingId, at: Vec, workLeft: n
   const def = BUILDINGS[kind];
   const b: Building = {
     id: s.nextId++, kind, at: { ...at }, size: def.size, workLeft, alone: 0,
-    input: {}, output: {}, reservedIn: {}, reservedOut: {}, working: false, haunted: false, progress: 0,
+    input: {}, output: {}, reservedIn: {}, reservedOut: {}, odd: {}, working: false, haunted: false, progress: 0,
   };
-  const recipe = kind === 'workshop' ? BLUEPRINTS[s.toys[0]] : def.recipe;
+  // A new workshop starts with something that is wished for right now.
+  const recipe = kind === 'workshop' ? BLUEPRINTS[s.toys.find((t) => s.goal.minimums[t]) ?? s.toys[0]] : def.recipe;
   if (recipe) b.recipe = recipe;
   s.buildings.push(b);
   for (const t of footprint(at, def.size)) s.tiles[index(s, t.x, t.y)].building = b.id;
@@ -215,32 +233,11 @@ export function tilesNear(s: GameState, p: Vec): Vec[] {
   return all.sort((a, b) => distance(middle(a), p) - distance(middle(b), p));
 }
 
-export function newGame(level: LevelDef): GameState {
-  const map = level.map;
-  const width = map[0].length;
-  if (map.some((row) => row.length !== width)) throw new Error(`Level ${level.id}: map rows differ in length`);
+export const terrainOf = (sign: string): Terrain =>
+  sign === FOG ? 'fog' : sign === '~' ? 'lake' : sign === ':' ? 'deep' : SOURCE_CHARS[sign] ? 'source' : 'snow';
 
-  const s: GameState = {
-    level: level.id, tick: 0, width, height: map.length, tiles: [], mapVersion: 0,
-    santa: { pos: { x: 0, y: 0 }, dir: { x: 0, y: 0 } },
-    elves: [], buildings: [], sources: [], ribbons: [],
-    available: [...level.buildings],
-    toys: TOYS.filter((t) => (level.toys ?? Object.keys(level.minimums)).includes(t)),
-    goal: { minimums: { ...level.minimums }, total: level.total },
-    storms: (level.storms ?? []).map((t) => t * TICKS_PER_SECOND),
-    nights: (level.mares ?? []).map((t) => t * TICKS_PER_SECOND), mares: [],
-    cabins: 0, nextId: 1, rng: level.seed, ledger: { gained: {}, used: {} }, events: [],
-  };
-
-  if (level.letter !== undefined) s.letter = level.letter * TICKS_PER_SECOND;
-
-  const rows = map.join('');
-  for (const c of rows) {
-    const terrain: Terrain = c === '~' ? 'lake' : c === ':' ? 'deep' : SOURCE_CHARS[c] ? 'source' : 'snow';
-    s.tiles.push({ terrain, steps: 0, path: false });
-  }
-
-  // Touching tiles of the same resource form one source, such as a grove.
+/** Touching tiles of the same resource form one source, such as a grove. Sources that are already known stay as they are. */
+export function findSources(s: GameState, rows: string): void {
   for (let i = 0; i < rows.length; i++) {
     const item = SOURCE_CHARS[rows[i]];
     if (!item || s.tiles[i].source !== undefined) continue;
@@ -250,8 +247,8 @@ export function newGame(level: LevelDef): GameState {
     s.tiles[i].source = id;
     while (queue.length) {
       const j = queue.pop()!;
-      const x = j % width;
-      const y = Math.floor(j / width);
+      const x = j % s.width;
+      const y = Math.floor(j / s.width);
       tiles.push({ x, y });
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const k = index(s, x + dx, y + dy);
@@ -267,20 +264,50 @@ export function newGame(level: LevelDef): GameState {
     };
     s.sources.push({ id, item, tiles, center });
   }
+}
+
+/** Everything about a state that comes from the year and not from the village. */
+export function terms(plan: Plan): Pick<GameState, 'available' | 'toys' | 'goal' | 'storms' | 'nights' | 'letter'> {
+  return {
+    available: [...plan.buildings],
+    toys: TOYS.filter((t) => (plan.toys ?? Object.keys(plan.minimums)).includes(t)),
+    goal: { minimums: { ...plan.minimums }, total: plan.total },
+    storms: (plan.storms ?? []).map((t) => t * TICKS_PER_SECOND),
+    nights: (plan.mares ?? []).map((t) => t * TICKS_PER_SECOND),
+    ...(plan.letter !== undefined && { letter: plan.letter * TICKS_PER_SECOND }),
+  };
+}
+
+/** Empty snow on New Year's Day of the first year. */
+export function newGame(plan: Plan, road?: Road): GameState {
+  const map = plan.map;
+  const width = map[0].length;
+  if (map.some((row) => row.length !== width)) throw new Error('map rows differ in length');
+
+  const s: GameState = {
+    ...terms(plan), ...(road && { road }), past: [], tick: 0, width, height: map.length, tiles: [], mapVersion: 0,
+    santa: { pos: { x: 0, y: 0 }, dir: { x: 0, y: 0 } },
+    elves: [], buildings: [], sources: [], ribbons: [], mares: [], dark: [],
+    cabins: 0, nextId: 1, rng: plan.seed, ledger: { gained: {}, used: {} }, events: [],
+  };
+
+  const rows = map.join('');
+  for (const c of rows) s.tiles.push({ terrain: terrainOf(c), steps: 0, path: false });
+  findSources(s, rows);
 
   const find = (c: string): Vec => {
     const i = rows.indexOf(c);
-    if (i < 0) throw new Error(`Level ${level.id}: map is missing ${c}`);
+    if (i < 0) throw new Error(`map is missing ${c}`);
     return { x: i % width, y: Math.floor(i / width) };
   };
   const store = addBuilding(s, 'storehouse', find('H'), 0);
-  const wood = level.wood ?? START_WOOD;
+  const wood = plan.wood ?? START_WOOD;
   add(store.output, 'wood', wood);
   add(s.ledger.gained, 'wood', wood);
   addBuilding(s, 'sleigh', find('X'), 0);
 
   const start = find('@');
   s.santa.pos = middle(start);
-  for (const t of tilesNear(s, middle(start)).slice(1, level.elves + 1)) spawnElf(s, t);
+  for (const t of tilesNear(s, middle(start)).slice(1, plan.elves + 1)) spawnElf(s, t);
   return s;
 }

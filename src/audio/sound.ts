@@ -1,35 +1,32 @@
-import { LEVEL_TICKS, TICKS_PER_SECOND, WARNING_SECONDS } from '../data/tuning';
+import { EVE_TICK, TICKS_PER_SECOND, WARNING_SECONDS } from '../data/tuning';
 import type { Game } from '../game';
 import { mood } from '../mood';
 import { factoryState } from '../sim/factories';
-import { calendarDay } from '../sim/result';
+import { dateAt, seasonOf } from '../sim/calendar';
 import { bellPitch, chatter, FACTORY_BEATS, FACTORY_SOUND, KEY_SOUND, type FactoryId, type KeySound, type Mood } from './effects';
-import { bass, drum, glockenspiel, makeDesk, recorder, shaker, toyPiano, ukulele, type Desk } from './instruments';
-import { barLength, midiToHz, dreamt, notesAt, stepSeconds, TUNES, type Layer, type Note, type Tune } from './tunes';
+import { drum, glockenspiel, makeDesk, midiToHz, type Desk } from './instruments';
+import { HURRY, nearestBeat, songFor, SONGS, type SongId } from './songs';
 
-/** Notes are handed to the browser this early, so that a slow frame does not make the music stumble. */
+/** Factory sounds are handed to the browser this early, so that a slow frame does not make them stumble. */
 const AHEAD = 0.35;
 const MAX_EFFECTS = 8;
 const STOPPED_AFTER = 3;
-const MUSIC_LEVEL = 1;
+/** The songs are recorded much louder than the sounds of the game. */
+const SONG_LEVEL = 0.4;
 const EFFECTS_LEVEL = 1.3;
+/** Eighth notes in a bar. */
+const BAR = 8;
+/** While the village works, a song is heard for at least this many seconds. */
+const STAY = 8;
+/** Songs melt into each other: the time constant of the fade, and when the old one can stop. */
+const FADE = 0.8;
+const FADED = 5;
 
-export function playNote(d: Desk, t: number, n: Note, seconds: number): void {
-  // In a bad dream nothing is quite in tune.
-  const f = midiToHz(n.midi + (Math.random() - 0.5) * 0.5 * mood());
-  // Children do not play exactly on the beat.
-  const at = t + (n.late ?? 0) + Math.random() * 0.012;
-  if (n.by === 'recorder') recorder(d, at, f, n.loud, n.length * seconds);
-  else if (n.by === 'shaker') shaker(d, at, n.loud);
-  else if (n.by === 'drum') drum(d, at, n.loud);
-  else ({ glockenspiel, ukulele, toyPiano, bass })[n.by](d, at, f, n.loud);
-}
+/** The last 30 s before Christmas Eve. With a full list there is no hurry. */
+export const hurried = (season: number, full = false): boolean =>
+  !full && season < EVE_TICK && season >= EVE_TICK - WARNING_SECONDS * TICKS_PER_SECOND;
 
-/** Which layer of the music fits this moment of a level. */
-export function layerAt(tick: number): Layer {
-  if (tick >= LEVEL_TICKS - WARNING_SECONDS * TICKS_PER_SECOND) return 'hurry';
-  return tick >= LEVEL_TICKS / 4 ? 'busy' : 'calm';
-}
+interface Player { el: HTMLAudioElement; gain: GainNode; starting: boolean }
 
 export class Sound {
   muted = false;
@@ -37,13 +34,13 @@ export class Sound {
   private music!: { desk: Desk; gain: GainNode };
   private effects!: { desk: Desk; gain: GainNode };
   private volume = { music: 1, effects: 1 };
-  private tune: Tune = TUNES[0];
-  private dream: Tune = TUNES[0];
-  private dreamMood = 0;
+  private players = new Map<SongId, Player>();
+  private song: SongId = 'happy';
+  private songSince = 0;
   private step = 0;
   private next = 0;
   private busyUntil: number[] = [];
-  private day = 0;
+  private month = 0;
   private warned = false;
   private quietUntil = 0;
   private factories = new Map<number, { worked: boolean; since: number }>();
@@ -54,6 +51,7 @@ export class Sound {
   wake(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+      this.getReady();
       return;
     }
     if (typeof AudioContext === 'undefined') return;
@@ -70,23 +68,86 @@ export class Sound {
     this.music = channel();
     this.effects = channel();
     this.next = ctx.currentTime + 0.1;
+    this.getReady();
   }
 
   sleep(): void {
     void this.ctx?.suspend();
+    for (const p of this.players.values()) p.el.pause();
+  }
+
+  /** Some browsers want a click for every single song. The dark ones are only fetched for Nightmare. */
+  private getReady(): void {
+    for (const id of this.game.state.road === 'nightmare' ? (['happy', 'versus', 'nightmare'] as const) : (['happy'] as const)) {
+      if (!this.players.has(id)) this.start(this.player(id));
+    }
+  }
+
+  private player(id: SongId): Player {
+    let p = this.players.get(id);
+    if (!p) {
+      const el = new Audio(SONGS[id].file);
+      const gain = this.ctx!.createGain();
+      el.loop = true;
+      gain.gain.value = 0;
+      this.ctx!.createMediaElementSource(el).connect(gain).connect(this.music.gain);
+      this.players.set(id, p = { el, gain, starting: false });
+    }
+    return p;
+  }
+
+  private start(p: Player): void {
+    if (p.starting) return;
+    p.starting = true;
+    // Refused without a click: the next frame tries again.
+    p.el.play().catch(() => {}).finally(() => { p.starting = false; });
+  }
+
+  /** Plays the song that fits, lets the others fade, and keeps `next` on the beat of what is heard. */
+  private sing(now: number, hurry: boolean): number {
+    const { mode, tutorial } = this.game;
+    const playing = mode === 'play' || mode === 'paused' || mode === 'letter';
+    const wanted = playing && !tutorial ? songFor(mood(), this.song) : 'happy';
+    if (wanted !== this.song && (mode !== 'play' || now - this.songSince >= STAY)) {
+      this.song = wanted;
+      this.songSince = now;
+    }
+    const { el } = this.player(this.song);
+    for (const [id, p] of this.players) {
+      const heard = id === this.song;
+      p.gain.gain.setTargetAtTime(heard ? SONG_LEVEL : 0, now, FADE);
+      if (heard && p.el.paused) this.start(p);
+      else if (!heard && !p.el.paused && !p.starting && now - this.songSince > FADED) p.el.pause();
+    }
+    const song = SONGS[this.song];
+    const rate = hurry ? HURRY : 1;
+    if (el.playbackRate !== rate) el.playbackRate = rate;
+    const seconds = 60 / song.speed / rate;
+    if (this.next < now) this.next = now + 0.05; // the page was asleep: do not catch up
+    // Without a song, for example while it loads, the factories keep a beat of their own.
+    if (!el.paused && el.readyState >= 3) {
+      const { step, away } = nearestBeat(song, el.currentTime + (this.next - now) * rate);
+      this.step = step;
+      this.next += away / rate;
+      if (this.next < now) {
+        this.next += seconds;
+        this.step++;
+      }
+    }
+    return seconds;
   }
 
   setVolume(music: number, effects: number): void {
     this.volume = { music, effects };
   }
 
-  /** A new round begins: forget what was heard in the last one. */
+  /** Another village: forget what was heard in the last one. */
   reset(): void {
     this.factories.clear();
-    this.day = 0;
+    this.month = 0;
     this.warned = false;
     this.quietUntil = 0;
-    this.step = 0;
+    this.songSince = -Infinity;
   }
 
   play(what: KeySound): void {
@@ -117,26 +178,15 @@ export class Sound {
     const { mode, state: s } = game;
     const on = this.muted ? 0 : 1;
     const hush = mode === 'paused' ? 0.35 : mode === 'letter' ? 0.6 : 1;
-    this.music.gain.gain.setTargetAtTime(this.volume.music ** 2 * MUSIC_LEVEL * hush * on, now, 0.08);
+    this.music.gain.gain.setTargetAtTime(this.volume.music ** 2 * hush * on, now, 0.08);
     this.effects.gain.gain.setTargetAtTime(this.volume.effects ** 2 * EFFECTS_LEVEL * on, now, 0.03);
 
-    const tune = mode === 'title' || mode === 'map' ? TUNES[0] : TUNES[game.levelIndex % TUNES.length];
-    if (tune !== this.tune || this.dreamMood !== mood()) {
-      this.tune = tune;
-      this.dreamMood = mood();
-      this.dream = dreamt(tune, mood());
-      this.step = 0;
-    }
-    const heard = this.dream;
-    const layer: Layer = mode === 'play' || mode === 'paused' ? layerAt(s.tick) : mode === 'over' && s.result!.won ? 'busy' : 'calm';
-    // After a lost level the same tune is played slowly.
-    const seconds = stepSeconds(heard, layer) * (mode === 'over' && !s.result!.won ? 1.5 : 1);
-    if (this.next < now) this.next = now + 0.05; // the page was asleep: do not catch up
+    const seconds = this.sing(now, mode === 'play' && !game.tutorial && !game.skipping && hurried(seasonOf(s), s.filled !== undefined));
     while (this.next < now + AHEAD) {
-      if (this.volume.music > 0 && !this.muted) for (const n of notesAt(heard, this.step, layer)) playNote(this.music.desk, this.next, n, seconds);
+      const beat = this.step % BAR;
       // A heart, not necessarily yours.
-      if (mood() >= 0.4 && this.volume.music > 0 && !this.muted && this.step % barLength(tune) < 2) drum(this.music.desk, this.next, 0.25 + mood() * 0.2);
-      if (mode === 'play') this.factoryRhythm(this.step % barLength(tune), this.next);
+      if (mood() >= 0.4 && this.volume.music > 0 && !this.muted && beat < 2) drum(this.music.desk, this.next, 0.25 + mood() * 0.2);
+      if (mode === 'play') this.factoryRhythm(beat, this.next);
       this.next += seconds;
       this.step++;
     }
@@ -153,16 +203,15 @@ export class Sound {
     }
   }
 
-  /** Things that nobody announces: days going by, a factory falling silent, time running out. */
+  /** Things that nobody announces: months going by, a factory falling silent, time running out. */
   private listen(second: number): void {
     const s = this.game.state;
-    const day = calendarDay(s.tick);
-    if (day !== this.day && this.day) this.play('day');
-    this.day = day;
-    if (!this.warned && layerAt(s.tick) === 'hurry') {
-      this.warned = true;
-      this.play('warning');
-    }
+    const { month } = dateAt(seasonOf(s));
+    if (month !== this.month && this.month) this.play('month');
+    this.month = month;
+    const hurry = hurried(seasonOf(s), s.filled !== undefined);
+    if (hurry && !this.warned) this.play('warning');
+    this.warned = hurry;
     for (const b of s.buildings) {
       const state = factoryState(b);
       if (state === 'none' || state === 'building') continue;

@@ -1,25 +1,33 @@
-import type { Road } from './data/levels';
-
 /**
- * How far the bad dream has come: 0 is a friendly winter morning, 1 is all nightmare.
- * The Christmas road stays at 0. The nightmare road climbs from 0 in level 1 to 1 in level 10.
- * Only the picture, the sound and the texts use this. The rules do not know about it.
+ * How much of a nightmare it is: 0 is a friendly winter morning, 1 is all nightmare.
+ * Only the picture and the sound use this. The rules only know where it is dark, see sim/dread.ts.
  */
 let now = 0;
-const LAST_LEVEL = 10;
 
+/** The mood of the whole village, for weather, panels and music. While something is being drawn, the mood of the drawing. */
 export const mood = (): number => now;
-export const moodOf = (level: number, road: Road): number => road === 'christmas' ? 0 : Math.max(0, Math.min(1, (level - 1) / (LAST_LEVEL - 1)));
-/** Returns true when the drawings have to be made again. */
-export function setMood(v: number): boolean {
-  const changed = v !== now;
+export function setMood(v: number): void {
   now = v;
-  return changed;
+}
+/** Draws something in a mood of its own. */
+export function inMood<T>(v: number, draw: () => T): T {
+  const before = now;
+  now = v;
+  try {
+    return draw();
+  } finally {
+    now = before;
+  }
 }
 
-/** Toys are drawn in three steps: as wished for, slightly wrong, and all wrong. */
-export type Stage = 0 | 1 | 2;
-export const toyStage = (v = now): Stage => (v <= 0 ? 0 : v < 0.5 ? 1 : 2);
+/** Everything on the map is drawn in three ways: as it is, at the edge of the dark, and deep inside it. */
+export type Dream = 0 | 1 | 2;
+export const DREAMS: readonly Dream[] = [0, 1, 2];
+export const MOOD_OF: Record<Dream, number> = { 0: 0, 1: 0.5, 2: 1 };
+/** The edge is this many tiles wide. */
+const EDGE = 1.5;
+/** `depth` in tiles from the edge inwards, see sim/dread.ts. */
+export const dreamAt = (depth: number): Dream => (depth <= 0 ? 0 : depth < EDGE ? 1 : 2);
 
 const parts = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const join = (c: number[]): string => `#${c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;

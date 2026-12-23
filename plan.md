@@ -12,7 +12,9 @@ If the documents disagree, mechanics.md wins on rules and numbers. If building s
 
 ## Order and reasoning
 
-The biggest question is **whether commanding elves with ribbons is fun**, so level 1 is made playable with plain shapes before any effort goes into art. The second is **whether five minutes is the right length for the goals**, so the simulated player comes before the later levels.
+The biggest question is **whether commanding elves with ribbons is fun**, so one short list is made playable with plain shapes before any effort goes into art. The second is **whether five minutes is the right length for the goals**, so the simulated player comes before the later years.
+
+The game was first built with levels. On 22.12.2026 it became one continuous game of years. Stages 0–3 below are written as they were done, with level 1 as today's tutorial.
 
 ```
 0 Base ► 1 Simulation ► 2 Playable level 1 ► 3 Whole round ► 4 Look ─┐
@@ -104,26 +106,27 @@ If not, change the ribbons, elf speed or map size **now**. Art will not fix this
 
 **Done when:** no plain shapes remain, every drawing passes the check in style 12, and the performance budget holds.
 
-## Stage 5: All levels
+## Stage 5: The years
 
-Ten levels instead of the eight first planned. Level 1 is an introduction, and maps grow from 18×18 to 48×48.
+An optional tutorial, and then one game without levels or an end.
 
 *Uses: mechanics 6–8, 11, 12 · technic 11*
 
 - [x] Music box and robot
 - [x] Lake, deep snow, blizzard, late letter
-- [x] Level 1 as a step-by-step introduction
-- [x] Maps and letters for levels 1–10
+- [x] Tutorial as a step-by-step introduction
+- [x] The world, and lists and letters for years 1–9; a rule for the years after them
 - [x] Whole-map view, and a camera that suits big maps
-- [x] Simulated player for every level at two speeds, `npm run balance`
+- [x] Simulated player for the first eleven years at several speeds, `npm run balance`
 - [x] Tuning in the order given in mechanics 12
-- [x] Two roads after level 1: Christmas (easy) and Nightmare (hard)
-- [x] Nightmares, gloom and strange toys; every level after the first a little darker
+- [x] Two difficulties: Casual and Nightmare
+- [x] One village for all years, a world that opens year by year, and snow fog around it
+- [x] Santa leaves on 24.12 and comes back at New Year while the elves work on; skipping to 24.12; a calendar for the whole year
+- [x] Nightmares that spread their world around them and snow that heals, gloom, and strange toys
 - [x] Buildings that cost more than wood, and ribbons that take turns
-- [ ] A person has passed each level at least once
-- [ ] Endless December (optional)
+- [ ] A person has filled each of the first nine lists at least once
 
-**Done when:** the simulated player table in technic 11 holds for all ten levels, and a person has passed each level at least once.
+**Done when:** the simulated player table in technic 11 holds, and a person has filled each of the first nine lists at least once.
 
 ## Stage 6: Sound
 
@@ -131,10 +134,10 @@ Ten levels instead of the eight first planned. Level 1 is an introduction, and m
 
 - [x] Instruments and effects with Web Audio
 - [x] Factory sounds, elf chatter, key sounds
-- [x] Five original loops, each used in two levels, with three layers, and darker with every level
+- [x] Three recorded songs that follow how much of the village the nightmare has taken
 - [x] Separate volume for music and effects
 
-Checked by measuring, not by ear: factories that stop make the sound effects about 9 dB quieter, and the last 30 s are faster and fuller. **Somebody should still listen to it.**
+Checked by measuring, not by ear: factories that stop make the sound effects about 9 dB quieter, and the last 30 s are faster. **Somebody should still listen to it.**
 
 **Done when:** a player with closed eyes can hear when a factory stops and when the last 30 s begin.
 
@@ -146,10 +149,11 @@ Checked by measuring, not by ear: factories that stop make the sound effects abo
 - [ ] Try it on a real tablet
 - [x] Reduced motion, contrast, keyboard use of menus
 - [ ] Testing in Edge, Firefox and Safari (so far only in the built-in Chromium browser)
-- [x] Performance on level 10: 60 fps on this computer, with a few slower frames (the slowest took 39 ms)
+- [x] Performance with the whole world open: 60 fps on this computer, with a few slower frames (the slowest took 39 ms). Measured before the change to years
+- [ ] Measure the New Year again in a window that is in front: the new ground, fog and drawings are painted during play
 - [ ] Second round of play testing with new people, then tuning
 
-**Done when:** no known bug prevents finishing a level, and the budget holds in every supported browser.
+**Done when:** no known bug stops a village, and the budget holds in every supported browser.
 
 ## Stage 8: Release
 
@@ -160,7 +164,7 @@ Checked by measuring, not by ear: factories that stop make the sound effects abo
 - [ ] Check that the name Happy Happy Christmas Time can be used publicly
 - [ ] Publish `dist/` to the chosen host
 
-**Done when:** the game opens from a public address and level 1 can be completed there.
+**Done when:** the game opens from a public address and the tutorial can be completed there.
 
 ---
 
@@ -168,16 +172,16 @@ Checked by measuring, not by ear: factories that stop make the sound effects abo
 
 | Risk | How it shows | Response |
 |---|---|---|
-| Too many ribbons, map becomes a mess | Players lose track in level 4 | Fade other ribbons, let one ribbon serve several destinations |
+| Too many ribbons, map becomes a mess | Players lose track in year 3 | Fade other ribbons, let one ribbon serve several destinations |
 | Five minutes is too short to build and produce | Tidy simulated player fails | Lower totals or shorten distances. The five minutes stay |
-| Helpers do everything and choices stop mattering | Sloppy simulated player passes level 6 | Raise the helping delay from 2 s |
+| Helpers do everything and choices stop mattering | Sloppy simulated player fills the nightmare list of year 6 | Raise the helping delay from 2 s |
 | Elves get stuck waiting for each other | "Nobody gets stuck" tests fail | Reservations; as a last resort, a waiting elf takes its load to the storehouse |
 | Art drawn by code looks stiff | Style test in stage 4 is not convincing | Draw the main characters by hand and scan them; the rest stays the same |
 | Wobbling lines tire the eyes | Comments in play tests | Slower or smaller wobble; the setting already exists |
 
 ## If something has to go
 
-Drop in this order: Endless December → late letter → touch controls → idle moments → snowstorm → the last levels.
+Drop in this order: late letter → touch controls → idle moments → snowstorm.
 
 **Never drop:** ribbons, the five-minute clock, the hand-drawn look, or the world flight with the toys the player made.
 
@@ -188,36 +192,36 @@ The original idea left these open. They are easy to change before stage 1 and la
 1. **Elves get routes, not individual orders.** Selecting elves one by one would be too slow for five minutes.
 2. **Santa walks on the map**, speeds up nearby elves and chases nightmares away, instead of being only a mouse pointer.
 3. **Factories run without an elf inside.** Elves build and carry.
-4. **Winning needs both variety and total.** Missing either one is game over.
-5. **Game over retries the same level** instead of starting again from level 1.
-6. **Ten levels on each of two roads.** An endless mode can be added later.
-7. **The game text is in English**, in one file, so Finnish is easy to add.
+4. **A full list needs both variety and total.**
+5. **Nobody loses.** Santa leaves on 24.12 also when the list is not full. That gives no stars, and the next list is harder all the same.
+6. **Everything in the sleigh flies away**, also the toys nobody asked for. Toys finished between 24.12 and New Year count for the next list.
+7. **Skipping is fast-forward, not a jump.** The elves do the work, and nightmares come as well.
+8. **Two difficulties**, each with a village of its own. The tutorial is a separate practice place.
+9. **The game text is in English**, in one file, so Finnish is easy to add.
 
-## Where we are (22.12.2026)
+## Where we are (23.12.2026)
 
-The game is now called Happy Happy Christmas Time (it was Elfctrio; the folder and the save key still are). After level 1 the player chooses between two roads of nine levels: an easy Christmas and a hard nightmare. All 115 tests and the build pass.
+The game is called Happy Happy Christmas Time (it was Elfctrio; the save key still is). It is one continuous game without levels: years of five minutes in one village, on Casual or Nightmare, with an optional tutorial. All tests and the build pass.
 
-Latest changes: the choice of road, separate progress for each, and the new name. Before that: buildings cost planks, tin, ore and cloth as well as wood; the storehouse starts with 14 wood; ribbons from one factory take turns; nightmares that only Santa can chase away; gloom, bottled dread and four strange toys; levels 2–10 are harder and have a nightmare look, sound and text.
+Tried in the browser, on the development server, with the simulated player building the village and the clock moved ahead by hand in places:
 
-Tried in the browser, on the development server:
+- The choice, the first letter, and carrying on after loading the page again
+- Skipping, Christmas Eve, the postcard, New Year with the new letter and the melting fog
+- Nightmare up to New Year of year 9, Casual up to year 2
+- The nightmare spreading over a village until all of it was taken, twisted toys on the postcard, and the snow healing
+- Leaving a village, the tutorial and its end, and a phone-sized window
 
-- The first steps of the new introduction by mouse, up to planks going to the storehouse
-- Levels 3, 6 and 10 in the middle of a game set up by the simulated player, and the ending of level 10
-- Level 10 runs at 60 fps. Opening a level with a new mood freezes the picture for about 0.8 s behind the letter
+Nobody has played the years by hand on either difficulty. The late nightmare years may be too hard.
 
-- The choice after level 1, switching roads on the level map, and Christmas level 6 in the middle of a game
+Not tried: how the songs sound together with the factories, the nightmare sounds, the heartbeat and the new Christmas chimes by ear.
 
-Nobody has played levels 2–10 by hand on either road. The late nightmare levels may be too hard.
-
-Not tried: the darker tunes, the nightmare sounds and the heartbeat by ear.
-
-To continue: `npm install` once, then `npm run dev`, then open http://localhost:5173/
+To continue: double-click `start.bat`. Or `npm install` once, then `npm run dev`, then open http://localhost:5173/
 
 ## Next step
 
 Everything that can be done without other people is done. What is left needs somebody else:
 
-1. **Play it, with sound on.** Let 3–5 people start from level 1 and go as far as they can. This is still the most useful test: is it fun, and where does it get too hard?
+1. **Play it, with sound on.** Let 3–5 people start from the tutorial and go on for as many years as they like. This is still the most useful test: is it fun, and where does it get too hard?
 2. **Try it on a tablet and in Firefox and Safari.**
 3. **Check the name.** Happy Happy Christmas Time is made of common words, so check that nobody uses it for a game or a song before the game is public.
 4. **Choose where to publish** `dist/`.

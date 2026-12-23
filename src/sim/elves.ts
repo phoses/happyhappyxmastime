@@ -7,7 +7,7 @@ import {
   add, building, nodeCenter, ofKind, spawnElf, tilesNear,
   type Building, type Elf, type GameState, type Haul, type NodeRef, type Ribbon,
 } from './state';
-import { accepts, available, holdIn, holdOut, put, release, ribbonItem, roomFor, storehouse } from './stock';
+import { accepts, available, holdIn, holdOut, put, release, ribbonItem, roomFor, storehouse, take } from './stock';
 
 const ticks = (seconds: number): number => Math.round(seconds * TICKS_PER_SECOND);
 
@@ -208,7 +208,7 @@ function updateHaul(s: GameState, e: Elf, t: Haul): void {
       return;
     }
     if (--e.timer > 0) return;
-    put(to, e.carry.item, e.carry.count);
+    put(to, e.carry);
     if (to.kind === 'sleigh') s.events.push({ type: 'delivered', item: e.carry.item, count: e.carry.count });
     delete e.carry;
     dropTask(s, e);
@@ -248,8 +248,7 @@ function updateHaul(s: GameState, e: Elf, t: Haul): void {
     case 'load': {
       if (--e.timer > 0) break;
       const hold = e.holdOut!;
-      add(building(s, hold.building)!.output, hold.item, -hold.count);
-      e.carry = { item: hold.item, count: hold.count };
+      e.carry = take(building(s, hold.building)!, hold.item, hold.count);
       add(building(s, hold.building)!.reservedOut, hold.item, -hold.count);
       delete e.holdOut;
       e.phase = 'toTarget';

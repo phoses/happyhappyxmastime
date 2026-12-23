@@ -1,6 +1,6 @@
-import { toyStage, type Stage } from '../mood';
+import type { Dream } from '../mood';
 import type { BuildingId } from './buildings';
-import type { Road } from './levels';
+import type { Road } from './years';
 import type { ItemId, RawId } from './items';
 import type { ReasonId } from '../sim/state';
 import type { HintId } from '../ui/hints';
@@ -11,7 +11,7 @@ const ITEM_NAMES: Record<ItemId, string> = {
   top: 'spinning tops', teddy: 'teddy bears', train: 'toy trains', musicbox: 'music boxes', robot: 'robots',
   spider: 'cuddly spiders', doll: 'dolls that blink', jack: 'jack-in-the-coffins', heart: 'beating tin hearts',
 };
-/** The same toys, once the dream has got hold of them. */
+/** The same toys, once the nightmare has got hold of them: a little, and all the way. */
 const TWISTED_NAMES: Partial<Record<ItemId, [string, string]>> = {
   top: ['staring tops', 'screaming tops'],
   teddy: ['three-eyed teddies', 'teddies that bite'],
@@ -19,7 +19,7 @@ const TWISTED_NAMES: Partial<Record<ItemId, [string, string]>> = {
   musicbox: ['weeping music boxes', 'music boxes that know your name'],
   robot: ['sleepwalking robots', 'robots that never sleep'],
 };
-export function itemName(item: ItemId, stage: Stage = toyStage()): string {
+export function itemName(item: ItemId, stage: Dream = 0): string {
   return stage ? TWISTED_NAMES[item]?.[stage - 1] ?? ITEM_NAMES[item] : ITEM_NAMES[item];
 }
 
@@ -33,7 +33,7 @@ export const SOURCE_NAMES: Record<RawId, string> = {
 };
 
 export const REASONS: Record<ReasonId, string> = {
-  outside: 'That is off the edge of the paper.',
+  outside: 'The snow is too thick there.',
   occupied: 'Something is already there.',
   blocksWay: 'That would block the way.',
   notAvailable: 'We cannot build that here.',
@@ -45,25 +45,37 @@ export const REASONS: Record<ReasonId, string> = {
   exists: 'There is already a ribbon there.',
   noIdleElf: 'Every elf is busy. Free one from another ribbon first.',
   missing: 'It is not there any more.',
-  over: 'It is already Christmas Eve!',
 };
 
 export const UI = {
   title: 'Happy Happy Christmas Time',
-  motto: 'Five minutes to Christmas Eve. Every toy goes by elf.',
+  motto: 'Another year, another list. Every toy goes by elf.',
   play: 'Play',
-  mapTitle: 'Which door today?',
-  choiceTitle: 'Which way now?',
-  choiceText: 'You know how it works. From here the road splits in two. You can change your mind on the level map at any time.',
-  roads: 'Difficulty',
-  toMap: 'Level map',
-  next: 'Next level',
-  skip: 'Skip',
-  newDoor: 'New!',
-  locked: 'Locked',
-  allDoneChristmas: 'That was the last door. Merry Christmas! If you dare, there is another road.',
-  allDone: 'Santa wakes up. It is the first of December, and it is snowing. It was only a dream. One of the sheep is still staring.',
-  hurry: 'Only 30 seconds left!',
+  tutorial: 'Tutorial',
+  toGame: 'To the real game',
+  choiceTitle: 'How brave are you?',
+  choiceText: 'On 24.12 Santa flies off with the toys. The elves work on, and on New Year’s Day he is back with a longer list. Each difficulty has a village of its own.',
+  carryOn: (road: string, year: number) => `Carry on: ${road}, year ${year}`,
+  difficulty: 'Difficulty',
+  villageAt: (year: number, date: string) => `Your village: year ${year}, ${date}`,
+  noVillage: 'Begins on empty snow',
+  back: 'Back',
+  newHere: 'New here?',
+  newVillage: (road: string) => `New village on ${road}`,
+  newVillageSure: (road: string, year: number) => `Leave your ${road} village for good? It is in year ${year}.`,
+  newVillageYes: 'Yes, leave it',
+  menu: 'Main menu',
+  year: (n: number) => `Year ${n}`,
+  practice: 'Practice',
+  countdown: (time: string) => `${time} to 24.12`,
+  skip: '▶▶ 24.12',
+  skipTip: 'Fast forward to 24.12 (N)',
+  stopSkip: '❚❚ Stop',
+  letter: 'Letter',
+  away: 'Santa is out delivering. Back on 1.1.',
+  hurry: 'Only 30 seconds to Christmas Eve!',
+  filled: 'The list is full! Work ahead, or skip to 24.12.',
+  newYear: 'Happy New Year! Santa is back with a longer list.',
   stormSoon: 'A blizzard is coming!',
   stormOver: 'The blizzard is over.',
   letterCame: (n: number, what: string) => `A late letter: ${n} more ${what}, please!`,
@@ -71,8 +83,8 @@ export const UI = {
   step: (n: number, of: number) => `Step ${n} of ${of}. `,
   notNeeded: 'The workshop does not need this for its blueprint.',
   start: 'Start',
-  retry: 'Try again',
-  again: 'Play again',
+  gotIt: 'Got it',
+  close: 'Close',
   paused: 'Paused',
   resume: 'Carry on',
   settings: 'Settings',
@@ -85,19 +97,31 @@ export const UI = {
   cancel: 'Cancel',
   idle: 'Idle elves',
   mareComes: 'A nightmare is coming! Send Santa to meet it.',
-  mareSits: 'A nightmare sits on a factory. Walk Santa close to it!',
+  mareSits: 'A nightmare sits on a factory, and it is spreading. Walk Santa close to it!',
+  mareGone: 'It has fled! The snow begins to heal.',
   haunted: 'A nightmare sits on it. Walk Santa here!',
+  dark: 'The nightmare has reached this place. Elves are slow here.',
+  darkWorkshop: 'The nightmare has reached this place. Elves are slow here, and the toys come out wrong.',
   total: 'Total',
   remove: 'Remove',
   demolish: 'Demolish',
   elves: 'Elves',
   letterIntro: 'Dear Santa, before the 24th we wish for:',
   atLeast: (n: number) => `at least ${n} toys in all`,
-  won: 'Off we go!',
-  wonText: (n: number) => [`${n} toys are flying out into the world.`, `${n} toys are flying out into the world. Some of them wave back.`, `${n} things are flying out into the world. Lock the windows.`][toyStage()],
-  early: (day: number, time: string) => `Everything was ready on ${day}.12, with ${time} left.`,
-  lost: 'Almost!',
-  lostText: 'The sleigh stays home this year. What was missing:',
+  practiceDone: 'The list is full!',
+  practiceText: 'That is all there is to it. In the real game nobody stops: the village grows, and every year the list is longer.',
+  christmasOf: (year: number) => `Christmas, year ${year}`,
+  /** `odd` of them were made in the dark. */
+  flown: (n: number, odd: number) => {
+    if (n === 0) return 'The sleigh is empty this year. Santa waves all the same.';
+    const all = n === 1 ? 'One toy is flying out into the world.' : `${n} toys are flying out into the world.`;
+    if (odd === 0) return all;
+    const some = odd === n ? (n === 1 ? 'It bites.' : 'All of them bite.') : odd === 1 ? 'One of them bites.' : `${odd} of them bite.`;
+    return `${all} ${some}${odd >= n / 2 ? ' Lock the windows.' : ''}`;
+  },
+  fullList: 'Every wish came true.',
+  somebodyWaits: 'Somebody is still waiting:',
+  record: (full: number, all: number, stars: number, toys: number) => `Full lists: ${full} of ${all}. Stars: ${stars}. Toys flown out: ${toys}.`,
   short: (n: number, what: string) => `${n} ${what} short`,
   shortTotal: (n: number) => `${n} toys short of the total`,
   building: 'Being built',
@@ -108,79 +132,94 @@ export const UI = {
   dragHint: 'Drag from here to where it should go.',
 };
 
-export const ROAD_TEXT: Record<Road, { name: string; level: string; about: string[] }> = {
-  christmas: { name: 'Christmas', level: 'Easy', about: ['Ordinary toys, friendly snow.', 'More elves and shorter wish letters.'] },
-  nightmare: { name: 'Nightmare', level: 'Hard', about: ['The toys grow teeth. So do the houses.', 'Something sits on your factories, and every level is a little worse.'] },
+export const ROAD_TEXT: Record<Road, { name: string; mood: string; about: string[] }> = {
+  christmas: { name: 'Casual', mood: 'A merry Christmas', about: ['Ordinary toys, friendly snow.', 'More elves and shorter lists.'] },
+  nightmare: { name: 'Nightmare', mood: 'A much harder one', about: ['It begins like any other year.', 'Then something sits on your factories, and the nightmare spreads around it. Only you can chase it away.'] },
 };
 
-/** What the wish letters explain on the Christmas road. */
+/** What the wish letters explain on Casual. */
 const CHRISTMAS_NEWS: Record<number, string[]> = {
-  2: [
+  1: [
     'Snow sheep give wool. The spinnery turns wool into cloth.',
     'A teddy needs 2 cloth and 1 wool, straight from the sheep. Click a workshop to choose its blueprint.',
     'Ribbons that leave the same place take turns. When you have built enough, untie the storehouse, or it keeps getting its half.',
     'You start with little wood: tie a ribbon from the spruces to the storehouse.',
   ],
-  3: [
+  2: [
+    'The snow has melted from the ore hill in the east.',
     'Ore → tin stove → cogworks makes cogs for the trains. The stove is built of planks and ore, the cogworks of planks and tin.',
-    'An elf cabin brings two more elves.',
+    'A workshop keeps making the same toy until you give it a new blueprint. An elf cabin brings two more elves.',
   ],
-  4: ['The lake cannot be crossed, but it is lovely to look at.', 'V shows the whole map.'],
-  5: ['A music box needs 1 plank, 2 cogs and 1 cloth.', 'Elves are slow in deep snow until they have trodden a path through it.'],
-  6: ['A blizzard slows everybody down for 20 seconds, except on trodden paths. Elves near Santa work faster.'],
-  7: ['A robot needs 2 tin, 2 cogs and 1 paint. It has a heart on its chest.'],
-  8: ['Somebody is still writing! At two minutes a late letter asks for four more toys.'],
-  9: ['The river has two crossings. Ore and wool are on the far side.'],
-  10: ['Everything you have learned, in one night. The whole world is waiting.', 'Two blizzards are on their way.'],
+  3: ['A lake has come out of the fog in the west, with sheep and spruces behind it. It cannot be crossed, but it is lovely to look at.', 'V shows the whole map.'],
+  4: ['The north is open: ore and berries, in deep snow.', 'A music box needs 1 plank, 2 cogs and 1 cloth.', 'Elves are slow in deep snow until they have trodden a path through it.'],
+  5: ['The marsh in the south-west is open, with spruces of its own.', 'A blizzard slows everybody down for 20 seconds, except on trodden paths. Elves near Santa work faster.'],
+  6: ['The far hill in the south-east is open: more ore, more spruces.', 'A robot needs 2 tin, 2 cogs and 1 paint. It has a heart on its chest.'],
+  7: ['The high meadow in the north-east is open, with sheep and spruces.', 'Somebody is still writing! At the end of May a late letter asks for four more toys.'],
+  8: ['The land beyond the river, in the far south, is open. Berries and sheep are on the far side.'],
+  9: ['The snow has melted everywhere. Everything you have learned, in one year.', 'Two blizzards are on their way.'],
 };
 
-/** What the wish letter explains at the start of a level. */
-export const levelNews = (level: number, road: Road): string[] => (road === 'christmas' && CHRISTMAS_NEWS[level]) || NIGHTMARE_NEWS[level];
+/** What the letter says when there is nothing left to explain. */
+const LATER_NEWS: Record<Road, string[]> = {
+  christmas: ['The list is longer again. Word has got around.', 'The elves have begun to give the factories names.', 'Somebody has wished for the same toy three years in a row.', 'The sheep have started a choir. They practise at night.'],
+  nightmare: ['The list is longer again. Some of the names on it are not names.', 'There is one elf more than anybody has counted.', 'One of the letters was posted next year.', 'The sheep have started a choir. It has one song.'],
+};
+
+/** What the wish letter explains at New Year. Year 0 is the practice place. */
+export function yearNews(year: number, road?: Road): string[] {
+  if (!road) return NIGHTMARE_NEWS[0];
+  const all = road === 'christmas' ? CHRISTMAS_NEWS : NIGHTMARE_NEWS;
+  return all[year] ?? [LATER_NEWS[road][year % LATER_NEWS[road].length], 'Blizzards and a late letter are on their way.'];
+}
 const NIGHTMARE_NEWS: Record<number, string[]> = {
-  1: [
-    'This is a practice morning. A yellow note tells you what to do, one step at a time.',
-    'The sleigh leaves as soon as all the wishes are on board.',
+  0: [
+    'This is only practice, in a place of its own. A yellow note tells you what to do, one step at a time.',
+    'The practice is over as soon as the list is full.',
   ],
-  2: [
-    'Snow sheep give wool. The spinnery turns wool into cloth. One of the sheep has been staring at the house.',
+  1: [
+    'Snow sheep give wool. The spinnery turns wool into cloth.',
     'A teddy needs 2 cloth and 1 wool, straight from the sheep. Click a workshop to choose its blueprint.',
     'Ribbons that leave the same place take turns. When you have built enough, untie the storehouse, or it keeps getting its half.',
     'You start with little wood: tie a ribbon from the spruces to the storehouse.',
   ],
-  3: [
+  2: [
+    'The snow has melted from the ore hill in the east. Something else has woken up, too.',
     'Ore → tin stove → cogworks makes cogs for the trains. The stove is built of planks and ore, the cogworks of planks and tin.',
-    'Something drifts in from the edge of the paper and sits on a factory. The factory stops, and elves nearby are frightened.',
-    'Only Santa can chase it away: walk close (WASD) and stay for a second.',
+    'A nightmare drifts in from the fog and sits on a factory. The factory stops, and everything around it turns into a nightmare. The longer it sits, the further it spreads.',
+    'Elves are slow in the dark, and toys made there come out wrong. Only Santa can chase it away: walk close (WASD) and stay for a second. Then the snow heals.',
   ],
-  4: [
+  3: [
     'The children have begun to wish for spiders. A cuddly spider needs 1 cloth, 2 cogs and 1 paint.',
-    'The lake cannot be crossed. Do not look into it for long.',
+    'A lake has come out of the fog in the west, with sheep and spruces behind it. Do not look into it for long.',
     'V shows the whole map.',
   ],
-  5: [
-    'A music box needs 1 plank, 2 cogs and 1 cloth. Nobody has taught them that song.',
+  4: [
+    'A music box needs 1 plank, 2 cogs and 1 cloth. It is a friendly song, if nobody disturbs it.',
+    'The north is open: ore and berries, in deep snow.',
     'Elves are slow in deep snow until they have trodden a path through it.',
   ],
-  6: [
-    'Gloom puddles have opened in the snow. A dread kettle boils 2 gloom into 1 bottled dread. Build it of planks and tin.',
+  5: [
+    'The snow has melted in the south-west. It should not have: there are gloom puddles underneath, and around them it is always dark. A dread kettle boils 2 gloom into 1 bottled dread. Build it of planks and tin.',
     'A doll needs 1 cloth, 1 plank and 1 dread. It blinks when it is ready.',
     'Blizzards slow everybody down for 20 seconds, except on trodden paths.',
   ],
-  7: [
+  6: [
     'A robot needs 2 tin, 2 cogs and 1 paint. A jack-in-the-coffin needs 2 planks, 1 cog and 1 dread.',
+    'The far hill in the south-east is open: ore, spruces, and more gloom.',
     'There are more nightmares now. Do not let Santa wander too far from the factories.',
   ],
-  8: [
-    'Somebody is still writing. At two minutes a late letter asks for four more toys.',
+  7: [
+    'The high meadow in the north-east is open, with sheep and spruces.',
+    'Somebody is still writing. At the end of May a late letter asks for four more toys.',
     'The handwriting is yours.',
   ],
-  9: [
-    'The river has two crossings. Ore, wool and tin are on the far side.',
+  8: [
+    'The land beyond the black river, in the far south, is open. Berries, sheep and gloom are on the far side.',
     'A tin heart needs 1 tin, 1 paint and 2 dread. It is already beating when you put it in the box.',
   ],
-  10: [
-    'You have been here before. It was snowing then.',
-    'Everything comes tonight: blizzards, a late letter, and nightmares without end.',
+  9: [
+    'The fog is gone. You have been here before. It was snowing then.',
+    'Everything comes this year: blizzards, a late letter, and nightmares without end.',
     'They are still afraid of one thing. It wears a red coat.',
   ],
 };

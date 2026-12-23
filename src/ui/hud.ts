@@ -2,18 +2,20 @@ import './style.css';
 import { BUILDINGS, type BuildableId } from '../data/buildings';
 import type { ItemId, ToyId } from '../data/items';
 import { BUILDING_NAMES, HINTS, itemName, REASONS, SOURCE_NAMES, UI } from '../data/strings';
-import { LEVEL_TICKS, TICKS_PER_SECOND, WARNING_SECONDS } from '../data/tuning';
+import { EVE_TICK, MONTHS, TICKS_PER_SECOND, WARNING_SECONDS } from '../data/tuning';
 import type { Game } from '../game';
 import { toScreen, worldToView } from '../render/iso';
 import { ribbonTag, type View } from '../render/scene';
 import { affordable } from '../sim/commands';
+import { isDark } from '../sim/dread';
 import { elvesOn, idleElves } from '../sim/elves';
 import { factoryState, missingItems } from '../sim/factories';
-import { calendarDay } from '../sim/result';
+import { dateAt, santaAway, seasonOf, yearOf } from '../sim/calendar';
 import { building, count, nodeCenter, ofKind, type NodeRef, type ReasonId, type Vec } from '../sim/state';
 import { available, carriable, delivered, ribbonItem, storehouse } from '../sim/stock';
 import { button, el, icon, type Child } from './dom';
 import { STEPS, type Hint } from './hints';
+import { dateText } from './screens';
 
 export interface Actions {
   build(kind: BuildableId): void;
@@ -24,12 +26,18 @@ export interface Actions {
   choose(item: ItemId): void;
   cancel(): void;
   wholeMap(): void;
+  letter(): void;
+  skip(): void;
 }
 
 export class Hud {
   private day = el('b');
-  private clock = el('span');
-  private calendar = el('div', 'paper calendar', this.clock, this.day);
+  private year = el('span', 'year');
+  private clock = el('small');
+  /** One box for each month, filled one after another. */
+  private months = MONTHS.map(() => el('i'));
+  private calendar = el('div', 'paper calendar', this.year, this.day, el('div', 'months', ...this.months), this.clock);
+  private skip: HTMLButtonElement;
   private wishes = el('div', 'paper wishes');
   private stock = el('div', 'paper stock');
   private builds = el('div', 'paper build');
@@ -47,9 +55,12 @@ export class Hud {
     const pause = button('❚❚', () => act.pause(), 'paper');
     pause.setAttribute('aria-label', UI.paused);
     const whole = button(`${UI.wholeMap} (V)`, () => act.wholeMap(), 'paper');
+    const letter = button(`${UI.letter} (L)`, () => act.letter(), 'paper');
+    this.skip = button(UI.skip, () => act.skip(), 'paper skip');
+    this.skip.title = UI.skipTip;
     this.cancel = button(`✕ ${UI.cancel}`, () => act.cancel(), 'paper cancel');
     this.bars = [
-      el('div', 'top', this.calendar, this.wishes, el('div', 'corner', whole, pause)),
+      el('div', 'top', el('div', 'time', this.calendar, this.skip), this.wishes, el('div', 'corner', letter, whole, pause)),
       el('div', 'bottom', el('div', 'hint-row', this.hintBox), this.stock, this.builds, this.cancel),
     ];
     root.append(
@@ -57,10 +68,11 @@ export class Hud {
     );
   }
 
+  /** Changes whenever pictures may look different: another village, or a darker year. */
   private refreshBuilds(): void {
     const { available: kinds } = this.game.state;
     this.builds.classList.toggle('many', kinds.length > 4);
-    this.refresh('builds', this.builds, `${this.game.road}/${this.game.state.level}/${kinds.join()}`, () => kinds.map((kind, i) => {
+    this.refresh('builds', this.builds, kinds.join(), () => kinds.map((kind, i) => {
       const def = BUILDINGS[kind];
       const b = button(undefined, () => this.act.build(kind));
       b.dataset.kind = kind;
@@ -101,27 +113,37 @@ export class Hud {
       this.hintBox.textContent = (n ? UI.step(n, STEPS.length) : '') + HINTS[hint.id];
     }
     this.refreshBuilds();
-    const left = Math.ceil((LEVEL_TICKS - s.tick) / TICKS_PER_SECOND);
-    this.day.textContent = `${calendarDay(s.tick)}.12`;
-    this.clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    this.calendar.classList.toggle('hurry', left <= WARNING_SECONDS && this.game.mode === 'play');
+    const season = seasonOf(s);
+    const away = santaAway(s);
+    const full = s.filled !== undefined;
+    const left = Math.max(0, Math.ceil((EVE_TICK - season) / TICKS_PER_SECOND));
+    this.year.textContent = this.game.tutorial ? UI.practice : UI.year(yearOf(s));
+    this.day.textContent = dateText(season);
+    this.clock.textContent = away ? '' : UI.countdown(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    const { month } = dateAt(season);
+    this.months.forEach((m, i) => { m.className = i + 1 < month ? 'gone' : i + 1 === month ? 'now' : ''; });
+    this.calendar.classList.toggle('hurry', !away && !full && !this.game.skipping && left <= WARNING_SECONDS && this.game.mode === 'play');
+    this.skip.style.display = this.game.tutorial ? 'none' : '';
+    this.skip.disabled = away || this.game.mode !== 'play';
+    this.skip.textContent = this.game.skipping ? UI.stopSkip : UI.skip;
+    this.skip.classList.toggle('on', this.game.skipping || (full && !away));
 
     const sleigh = ofKind(s, 'sleigh')!;
     const goals = Object.entries(s.goal.minimums) as [ToyId, number][];
     const total = delivered(s);
-    this.refresh('wishes', this.wishes, JSON.stringify([this.game.road, s.level, sleigh.input, s.goal]), () => [
+    this.refresh('wishes', this.wishes, JSON.stringify([away, sleigh.input, s.goal]), () => (away ? [el('span', '', UI.away)] : [
       ...goals.map(([toy, n]) => {
         const have = count(sleigh.input, toy);
         return el('span', have >= n ? 'done' : '', icon(toy, 30), ` ${have}/${n}${have >= n ? ' ✓' : ''}`);
       }),
       el('span', total >= s.goal.total ? 'done' : '', `${UI.total} ${total}/${s.goal.total}${total >= s.goal.total ? ' ✓' : ''}`),
-    ]);
+    ]));
 
     // Everything that some building here is made of.
     const materials = [...new Set(s.available.flatMap((k) => Object.keys(BUILDINGS[k].cost) as ItemId[]))];
     const have = materials.map((i) => available(storehouse(s), i));
     const idle = idleElves(s).length;
-    this.refresh('stock', this.stock, `${s.level}/${have.join()}/${idle}/${s.elves.length}`, () => [
+    this.refresh('stock', this.stock, `${materials.join()}/${have.join()}/${idle}/${s.elves.length}`, () => [
       el('div', '', `${UI.idle}: `, el('b', '', `${idle}`), ` / ${s.elves.length}`),
       el('div', 'materials', ...materials.map((item, i) => el('span', '', icon(item, 22), el('b', '', `${have[i]}`)))),
     ]);
@@ -184,11 +206,13 @@ export class Hud {
           : state === 'hungry' ? UI.hungry(missingItems(b).map((i) => itemName(i)).join(' and '))
           : '';
         const recipe = b?.nextRecipe ?? b?.recipe;
-        key = `node${sel.ref.kind}${sel.ref.id}/${status}/${JSON.stringify([b?.input, b?.output, recipe?.out])}`;
+        const dark = !!b && state !== 'haunted' && isDark(s, c);
+        key = `node${dark}${sel.ref.kind}${sel.ref.id}/${status}/${JSON.stringify([b?.input, b?.output, recipe?.out])}`;
         make = () => [
           el('h2', '', this.nameOf(sel.ref)),
           recipe && el('div', 'row blueprint', ...(Object.entries(recipe.in) as [ItemId, number][]).flatMap(([i, n], k) => [k > 0 && '+', el('span', '', `${n} `, icon(i))]).filter(Boolean), '→', icon(recipe.out)),
           status !== '' && el('p', '', status),
+          dark && el('p', '', b.kind === 'workshop' ? UI.darkWorkshop : UI.dark),
           b?.kind === 'storehouse' && el('div', 'row', ...(Object.entries(b.output) as [ItemId, number][]).map(([i, n]) => el('span', '', icon(i), ` ${n}`))),
           b?.kind === 'workshop' && s.toys.length > 1 && el('div', 'row', ...s.toys.map((t) => button(icon(t, 30), () => this.act.blueprint(b.id, t), recipe?.out === t ? 'on' : ''))),
           b && b.kind !== 'storehouse' && b.kind !== 'sleigh' && b.kind !== 'cabin' && button(UI.demolish, () => this.act.remove()),

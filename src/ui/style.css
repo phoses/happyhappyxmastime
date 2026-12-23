@@ -7,7 +7,7 @@
   font-size: 18px; color: var(--pencil);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #efe8d6; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #e3ecf4; }
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 .paper {
@@ -28,8 +28,6 @@ canvas.icon { vertical-align: middle; }
 
 .top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .calendar { width: 124px; text-align: center; overflow: hidden; }
-.calendar b { display: block; font-size: 1.9rem; line-height: 1.5; }
-.calendar span { display: block; background: var(--santa); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
 .calendar.hurry { animation: shake 0.4s infinite; }
 .wishes { padding: 8px 18px; display: flex; gap: 20px; align-items: center; font-size: 1.15rem; min-height: 56px; }
 .wishes .done { color: #2f6a3e; }
@@ -53,7 +51,6 @@ canvas.icon { vertical-align: middle; }
 .letter h1 { margin: 0 0 6px; font-size: 1.9rem; text-align: center; }
 .letter ul { padding-left: 22px; line-height: 1.55; margin: 12px 0; }
 .wish { font-size: 1.35rem; text-align: center; margin: 10px 0; }
-.stars { font-size: 2.6rem; text-align: center; letter-spacing: 8px; line-height: 1.3; }
 .letter .row { margin-top: 12px; }
 @keyframes shake { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes wiggle { 25% { margin-left: -8px; } 75% { margin-left: 8px; } }
@@ -73,13 +70,6 @@ canvas.icon { vertical-align: middle; }
 .logo span { display: inline-block; transform: rotate(var(--tilt)); }
 .motto { padding: 8px 22px; font-size: 1.15rem; }
 .letter.wide { width: min(860px, 100%); }
-.doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-top: 16px; }
-.door { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 150px; padding: 8px; background: var(--shadow); font-size: 1rem; }
-.door b { font-size: 1.7rem; line-height: 1.2; }
-.door.open { background: #fff; }
-.door.open.main { font-size: 1rem; padding: 8px; background: #fff3d2; border-width: 4px; }
-.door:disabled { opacity: 0.75; }
-.small-stars { font-size: 1.2rem; letter-spacing: 3px; }
 @keyframes nudge { 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .build button.hinted { animation: none; } }
 @media (max-width: 960px) { .bottom { gap: 8px; } .build.many button { width: auto; min-width: 44px; } .build.many button span { display: none; } }
@@ -92,7 +82,6 @@ canvas.icon { vertical-align: middle; }
 }
 .toast, .card { position: absolute; }
 .calendar { overflow: visible; transform: rotate(-1.5deg); }
-.calendar span { border-radius: 10px 8px 0 0; }
 .calendar::before {
   content: ''; position: absolute; top: -7px; left: 50%; width: 46px; height: 12px; margin-left: -23px;
   background: radial-gradient(circle at 8px 6px, var(--pencil) 3.5px, transparent 4px), radial-gradient(circle at 38px 6px, var(--pencil) 3.5px, transparent 4px);
@@ -115,8 +104,6 @@ button.main { font-size: 1.45rem; }
 .blueprint canvas { background: #ffffffd9; border-radius: 50%; padding: 1px; }
 .blueprint span { white-space: nowrap; }
 
-.veil.scene { background: none; align-items: start; padding-top: 5vh; }
-.veil.flying { align-items: end; justify-items: end; padding: 24px; }
 @media (prefers-reduced-motion: reduce) { button:hover:not(:disabled), button:active:not(:disabled) { transform: none; } }
 
 .settings { margin: 18px 0 0; padding: 6px 16px 10px; border: 2px dashed var(--pencil); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: center; justify-content: center; }
@@ -128,13 +115,15 @@ button.main { font-size: 1.45rem; }
 .settings input:focus-visible { outline: 3px solid var(--spruce); outline-offset: 2px; }
 .calm button, .calm .calendar.hurry, .calm .toast.show { animation: none; transition: none; }
 .calm button:hover:not(:disabled), .calm button:active:not(:disabled) { transform: none; }
-.stars { color: #b97f00; }
 .cancel { background: #fff; align-self: center; }
 
 .corner { display: flex; gap: 8px; }
-.doors { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.door { min-height: 124px; }
 @media (max-width: 900px) { .top { flex-wrap: wrap; } }
+@media (max-width: 600px) {
+  .top .time { flex: none; }
+  .top .corner { order: 1; flex: 1 1 160px; flex-wrap: wrap; justify-content: flex-end; }
+  .top .wishes { order: 2; }
+}
 .wishes { flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
 .wishes span, .corner button { white-space: nowrap; }
 .materials { display: flex; gap: 12px; }
@@ -147,18 +136,55 @@ body { transition: background 0.6s; }
 .night button:hover:not(:disabled) { background: #e9c3cf; }
 .logo { flex-wrap: wrap; justify-content: center; gap: 0.1em 0.45em; max-width: 7.2em; font-size: clamp(2.6rem, 12vw, 9rem); }
 .logo .word { display: flex; transform: none; }
-.tabs { margin-top: 10px; }
-.tab { min-height: 44px; padding: 6px 20px; background: #fff; }
-.tab[aria-pressed='true'] { background: #fff3d2; border-width: 4px; }
-.tab.nightmare[aria-pressed='true'] { background: #4a3a5e; color: #fff; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 18px; }
 .road { font-size: 1.05rem; text-align: center; display: grid; justify-items: center; align-content: start; gap: 8px; padding: 18px; background: #fff3d2; }
 .road.main { font-size: 1.05rem; padding: 18px; border-width: 4px; background: #fff3d2; }
 .road b { font-size: 1.9rem; line-height: 1.1; }
-.road .level { font-size: 1.25rem; }
 .road.nightmare { background: #4a3a5e; color: #fff; }
 .road.nightmare .toys canvas { background: #ffffffd9; border-radius: 50%; padding: 6px; }
-.road.nightmare:hover:not(:disabled), .tab.nightmare[aria-pressed='true']:hover:not(:disabled) { background: #64507e; }
 .road .toys { display: flex; gap: 12px; margin: 4px 0; }
 .road.nightmare { border-width: 4px; }
 .choices { margin-bottom: 8px; }
+.village { margin-top: 14px; gap: 6px 16px; }
+.road .mood { font-size: 1.25rem; }
+.road .status { margin-top: 6px; padding: 2px 14px; border-top: 2px dashed currentColor; }
+.road.nightmare:hover:not(:disabled) { background: #64507e; }
+
+/* The calendar shows the whole year: one box for each month, and the last one is Christmas. */
+.time { display: grid; gap: 10px; justify-items: center; }
+.calendar { width: 150px; padding-bottom: 6px; }
+.calendar .year { display: block; background: var(--santa); color: #fff; border-radius: 10px 8px 0 0; }
+.calendar b { display: block; font-size: 1.9rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.calendar small { display: block; font-size: 1rem; line-height: 1.3; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+.months { display: flex; gap: 2px; padding: 0 10px 3px; }
+.months i { flex: 1; height: 9px; border: 1.5px solid var(--pencil); border-radius: 3px; background: #fff; }
+.months i.gone { background: var(--shadow); }
+.months i.now { background: var(--mustard); }
+.months i:last-child { border-color: var(--santa); border-width: 2.5px; }
+.skip { min-width: 118px; background: #fff; white-space: nowrap; }
+
+/* Post arrives at the sides while the game goes on. */
+.post { position: absolute; padding: 12px 18px; }
+.post h2 { margin: 0 0 4px; font-size: 1.3rem; }
+.post .row { margin-top: 6px; }
+.news { top: 196px; left: 12px; width: 290px; max-height: calc(100% - 340px); min-height: 180px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; font-size: 1rem; }
+.news .pages { overflow: hidden auto; width: 100%; }
+.news button { margin-top: 6px; }
+.news ul { margin: 6px 0; padding-left: 20px; line-height: 1.35; }
+.wishlist { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; }
+.wishlist .wish { margin: 6px 0; white-space: nowrap; }
+.news .wishlist { display: grid; justify-content: start; gap: 0; }
+.news .wish { font-size: 1.05rem; margin: 1px 0; text-align: left; white-space: normal; }
+.postcard { top: 80px; right: 12px; width: 260px; padding: 10px; line-height: 1.3; font-size: 1rem; }
+.postcard > canvas { display: block; width: 236px; height: 150px; border-radius: 6px; }
+.postcard .missing span { white-space: nowrap; }
+.postcard h2 { margin-top: 6px; font-size: 1.15rem; }
+.postcard .stars { font-size: 1.15rem; }
+.postcard .shut { position: absolute; top: 14px; right: 14px; min-width: 44px; padding: 0; z-index: 1; }
+.missing { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.stars { color: #b97f00; letter-spacing: 2px; }
+.record { text-align: center; margin: 4px 0 8px; }
+@media (max-width: 900px) {
+  .news { top: auto; bottom: 190px; right: 12px; width: auto; max-height: 38%; }
+  .postcard { top: auto; bottom: 190px; }
+}

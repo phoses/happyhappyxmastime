@@ -1,6 +1,7 @@
-import type { ItemId } from '../data/items';
+import { isToy, type ItemId } from '../data/items';
 import { OUTPUT_LIMIT, TICKS_PER_SECOND } from '../data/tuning';
-import { add, count, sum, type Building, type GameState } from './state';
+import { isDark } from './dread';
+import { add, count, nodeCenter, sum, type Building, type GameState } from './state';
 import { accepts, storehouse } from './stock';
 
 export type FactoryState = 'none' | 'building' | 'working' | 'hungry' | 'full' | 'haunted';
@@ -48,6 +49,7 @@ export function updateFactory(s: GameState, b: Building): void {
   b.progress++;
   if (b.progress < b.recipe.seconds * TICKS_PER_SECOND) return;
   add(b.output, b.recipe.out, 1);
+  if (isToy(b.recipe.out) && isDark(s, nodeCenter(s, { kind: 'building', id: b.id })!)) add(b.odd, b.recipe.out, 1);
   add(s.ledger.gained, b.recipe.out, 1);
   s.events.push({ type: 'produced', building: b.id, item: b.recipe.out });
   b.working = false;

@@ -4,7 +4,7 @@ import { C, EMBER, GLOW, VOID } from '../palette';
 import { grin } from './haunt';
 import { v } from './shapes';
 
-export type SantaPose = 'stand' | 'walk' | 'sit' | 'fly';
+export type SantaPose = 'stand' | 'walk' | 'fly';
 
 /** Shaped like a pear, with one big scribble of a beard. (0, 0) is between the boots. */
 export function santa(pose: SantaPose, drawing: number): SpritePlan {
@@ -12,13 +12,11 @@ export function santa(pose: SantaPose, drawing: number): SpritePlan {
     w: 84, h: 108, ox: 42, oy: 96, seed: 700,
     draw(c) {
       const step = pose === 'walk' ? [6, 0, -6, 0][drawing % 4] : 0;
-      const b = pose === 'sit' ? 9 : pose === 'walk' ? [0, -3.5, 0, -3.5][drawing % 4] : 0;
+      const b = pose === 'walk' ? [0, -3.5, 0, -3.5][drawing % 4] : 0;
       const sway = pose === 'walk' ? [1.5, -1, -1.5, 1][drawing % 4] : 0;
       if (pose !== 'fly') c.shadow(5, 1, 21, 7);
       for (const s of [-1, 1]) {
-        const boot = pose === 'sit'
-          ? curve([v(s * 5, -6), v(s * 13, -8), v(s * 21, -6), v(s * 21, 2), v(s * 14, 2), v(s * 6, 1)], true)
-          : curve([v(s * 5 - 4, -10 + b), v(s * 5 + 4, -10 + b), v(s * 5 + 5 + step * s, -3), v(s * 5 + 9 + step * s, 1), v(s * 5 - 4 + step * s, 1)], true);
+        const boot = curve([v(s * 5 - 4, -10 + b), v(s * 5 + 4, -10 + b), v(s * 5 + 5 + step * s, -3), v(s * 5 + 9 + step * s, 1), v(s * 5 - 4 + step * s, 1)], true);
         c.fill(boot, C.pencil, { gap: 2.2, wash: 0.8 });
         c.loop(boot, { width: 1.8 });
       }
@@ -27,7 +25,7 @@ export function santa(pose: SantaPose, drawing: number): SpritePlan {
       c.loop(body);
       c.line(curve([v(-19, -10 + b), v(0, -5 + b), v(19, -10 + b)]), { color: C.white, width: 5.5, once: true });
       for (const s of [-1, 1]) {
-        const hand = pose === 'sit' ? v(s * 11, -15 + b) : v(s * 25 - step * 0.4, -20 + b + sway * s);
+        const hand = v(s * 25 - step * 0.4, -20 + b + sway * s);
         const arm = curve([v(s * 12, -39 + b), v(s * 22, -31 + b), hand]);
         c.line(arm, { width: 11, once: true });
         c.line(arm, { color: C.santa, width: 7.5, once: true });
@@ -47,8 +45,7 @@ export function santa(pose: SantaPose, drawing: number): SpritePlan {
       const nose = oval(0, h + 0.5, 3.4, 3);
       c.fill(nose, '#E89A8C', { gap: 1.6, wash: 0.8 });
       c.loop(nose, { width: 1.5 });
-      if (pose === 'sit') for (const s of [-1, 1]) c.line([v(s * 6 - 2, h - 3.5 - s), v(s * 6 + 2, h - 3.5 + s)], { width: 1.7, once: true });
-      else if (mood() >= 0.4) for (const s of [-1, 1]) { c.dot(s * 5, h - 3.5, 2.8, mood() >= 0.8 ? EMBER : GLOW); c.dot(s * 5, h - 3.5, 1, VOID); }
+      if (mood() >= 0.4) for (const s of [-1, 1]) { c.dot(s * 5, h - 3.5, 2.8, mood() >= 0.8 ? EMBER : GLOW); c.dot(s * 5, h - 3.5, 1, VOID); }
       else { c.dot(-5, h - 3.5, 1.5); c.dot(5, h - 3.5, 1.5); }
       if (mood() >= 0.8) grin(c, 0, h + 9, 11, 8);
       // By now even the nightmares are afraid of him.
