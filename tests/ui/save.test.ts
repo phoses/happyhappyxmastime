@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { YEAR_TICKS } from '../../src/data/tuning';
+import { EVE_TICK, YEAR_TICKS } from '../../src/data/tuning';
 import { yearPlan, type Road } from '../../src/data/years';
-import { keep, leaveVillage, load, store, villageIn, type Save } from '../../src/save';
+import { keep, leaveVillage, load, store, villageIn, yearAgain, type Save } from '../../src/save';
 import { yearOf } from '../../src/sim/calendar';
 import { newGame, type GameState } from '../../src/sim/state';
 import { pack } from '../../src/sim/village';
@@ -12,7 +12,7 @@ function memory(text?: string) {
   return { getItem: () => kept, setItem: (_: string, v: string) => { kept = v; } };
 }
 const settings = { music: 0.7, effects: 0.8, calm: false };
-const START: Save = { villages: {}, settings };
+const START: Save = { villages: {}, starts: {}, settings };
 function village(road: Road, seconds: number): GameState {
   const s = newGame(yearPlan(road, 1), road);
   run(s, seconds);
@@ -36,6 +36,27 @@ it('each difficulty has a village of its own, saved at any moment', () => {
   expect(yearOf(villageIn(s, 'nightmare')!)).toBe(2);
 });
 
+it('a lost year starts again from its first morning, also after a visit to the save', () => {
+  const m = memory();
+  const s = village('nightmare', 300);
+  const morning = structuredClone(s);
+  store(m, keep(load(m), s));
+  run(s, 100);
+  store(m, keep(load(m), s));
+  while (s.tick < YEAR_TICKS + EVE_TICK) run(s, 0.05);
+  store(m, yearAgain(load(m), s));
+  expect(villageIn(load(m), 'nightmare')).toEqual({ ...morning, events: [] });
+});
+
+it('without a kept first morning only the calendar goes back', () => {
+  const s = village('nightmare', 300 + EVE_TICK / 20);
+  expect(s.past).toHaveLength(2);
+  const back = villageIn(yearAgain(START, s), 'nightmare')!;
+  expect(back).toMatchObject({ tick: YEAR_TICKS, goal: { total: yearPlan('nightmare', 2).total } });
+  expect(back.past).toHaveLength(1);
+  run(back, 10);
+});
+
 it('the practice place is never saved', () => {
   expect(keep(START, practice())).toBe(START);
 });
@@ -50,6 +71,7 @@ it('leaving a village keeps the other one', () => {
   const s = keep(keep(START, village('christmas', 5)), village('nightmare', 5));
   const after = leaveVillage(s, 'nightmare');
   expect(after.villages).toEqual({ christmas: s.villages.christmas });
+  expect(leaveVillage(keep(START, village('nightmare', 0)), 'nightmare')).toMatchObject({ villages: {}, starts: {} });
   expect(villageIn(after, 'nightmare')).toBeUndefined();
 });
 

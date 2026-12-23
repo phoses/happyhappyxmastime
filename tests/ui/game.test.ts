@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { EVE_TICK, YEAR_TICKS } from '../../src/data/tuning';
 import { Game } from '../../src/game';
+import { seasonOf } from '../../src/sim/calendar';
 import { ofKind } from '../../src/sim/state';
 import { practice } from '../helpers';
 
@@ -38,10 +39,27 @@ it('skipping can be stopped on the way', () => {
   expect(game.state.tick - tick).toBeLessThanOrEqual(1);
 });
 
-it('the real game never ends', () => {
+it('a list that is not full on 24.12 is game over', () => {
   const game = new Game();
   game.mode = 'play';
-  for (let i = 0; i < YEAR_TICKS * 3; i++) game.tick();
+  while (game.state.tick < EVE_TICK - 1) game.tick();
+  expect(game.mode).toBe('play');
+  game.advance(1);
+  expect(game.mode).toBe('over');
+  expect(game.lost).toMatchObject({ full: false, toys: 0 });
+  game.advance(1);
+  expect(game.state.tick).toBe(EVE_TICK);
+  game.open(new Game().state);
+  expect(game.lost).toBeUndefined();
+});
+
+it('with full lists the real game never ends', () => {
+  const game = new Game();
+  game.mode = 'play';
+  for (let i = 0; i < YEAR_TICKS * 3; i++) {
+    if (seasonOf(game.state) === EVE_TICK - 1) ofKind(game.state, 'sleigh')!.input = { ...game.state.goal.minimums, top: game.state.goal.total };
+    game.tick();
+  }
   expect(game.mode).toBe('play');
   expect(game.state.past).toHaveLength(3);
 });

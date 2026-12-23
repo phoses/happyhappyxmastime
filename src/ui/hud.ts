@@ -1,7 +1,7 @@
 import './style.css';
 import { BUILDINGS, type BuildableId } from '../data/buildings';
 import type { ItemId, ToyId } from '../data/items';
-import { BUILDING_NAMES, HINTS, itemName, REASONS, SOURCE_NAMES, UI } from '../data/strings';
+import { BUILDING_NAMES, HINTS, itemName, REASONS, SOURCE_NAMES, TOUCH_HINTS, UI } from '../data/strings';
 import { EVE_TICK, MONTHS, TICKS_PER_SECOND, WARNING_SECONDS } from '../data/tuning';
 import type { Game } from '../game';
 import { toScreen, worldToView } from '../render/iso';
@@ -13,7 +13,7 @@ import { factoryState, missingItems } from '../sim/factories';
 import { dateAt, santaAway, seasonOf, yearOf } from '../sim/calendar';
 import { building, count, nodeCenter, ofKind, type NodeRef, type ReasonId, type Vec } from '../sim/state';
 import { available, carriable, delivered, ribbonItem, storehouse } from '../sim/stock';
-import { button, el, icon, type Child } from './dom';
+import { button, byTouch, el, icon, type Child } from './dom';
 import { STEPS, type Hint } from './hints';
 import { dateText } from './screens';
 
@@ -44,6 +44,7 @@ export class Hud {
   private toast = el('div', 'paper toast');
   private card = el('div', 'paper card');
   private hintBox = el('div', 'paper hint');
+  private placing = el('div', 'paper placing');
   private cancel: HTMLButtonElement;
   private bars: HTMLElement[];
   private keys = { wishes: '', stock: '', card: '', builds: '' };
@@ -54,14 +55,17 @@ export class Hud {
     this.toast.setAttribute('role', 'status');
     const pause = button('❚❚', () => act.pause(), 'paper');
     pause.setAttribute('aria-label', UI.paused);
-    const whole = button(`${UI.wholeMap} (V)`, () => act.wholeMap(), 'paper');
-    const letter = button(`${UI.letter} (L)`, () => act.letter(), 'paper');
+    // Phones have room for a short name, and no keys to tell about.
+    const named = (long: string, short: string, key: string): HTMLElement =>
+      el('span', '', el('span', 'long', long), el('span', 'short', short), el('span', 'key', ` (${key})`));
+    const whole = button(named(UI.wholeMap, UI.map, 'V'), () => act.wholeMap(), 'paper');
+    const letter = button(named(UI.letter, UI.letter, 'L'), () => act.letter(), 'paper');
     this.skip = button(UI.skip, () => act.skip(), 'paper skip');
     this.skip.title = UI.skipTip;
     this.cancel = button(`✕ ${UI.cancel}`, () => act.cancel(), 'paper cancel');
     this.bars = [
       el('div', 'top', el('div', 'time', this.calendar, this.skip), this.wishes, el('div', 'corner', letter, whole, pause)),
-      el('div', 'bottom', el('div', 'hint-row', this.hintBox), this.stock, this.builds, this.cancel),
+      el('div', 'bottom', el('div', 'hint-row', this.hintBox), this.stock, this.builds, this.placing, this.cancel),
     ];
     root.append(
       ...this.bars, this.toast, this.card,
@@ -110,7 +114,7 @@ export class Hud {
     this.hintBox.style.display = hint && this.game.mode === 'play' ? '' : 'none';
     if (hint) {
       const n = STEPS.indexOf(hint.id) + 1;
-      this.hintBox.textContent = (n ? UI.step(n, STEPS.length) : '') + HINTS[hint.id];
+      this.hintBox.textContent = (n ? UI.step(n, STEPS.length) : '') + ((byTouch.matches && TOUCH_HINTS[hint.id]) || HINTS[hint.id]);
     }
     this.refreshBuilds();
     const season = seasonOf(s);
@@ -154,6 +158,8 @@ export class Hud {
       b.classList.toggle('hinted', hint?.build === kind);
     }
     this.cancel.style.display = view.ghost ? '' : 'none';
+    this.bars[1].classList.toggle('busy', !!view.ghost);
+    if (view.ghost) this.placing.textContent = UI.placing(BUILDING_NAMES[view.ghost.kind]);
     this.updateCard(view);
   }
 
@@ -225,7 +231,10 @@ export class Hud {
     const p = worldToView(view.camera, view.width, view.height, at);
     const w = this.card.offsetWidth / 2 + 8;
     this.card.style.left = `${Math.max(w, Math.min(view.width - w, p.x))}px`;
-    this.card.style.top = `${Math.max(90, Math.min(view.height - this.card.offsetHeight - 120, p.y))}px`;
+    // Between the bars. A tall card on a low screen may cover the upper one, which matters less than the buttons below.
+    const [top, bottom] = this.bars.map((b) => b.offsetHeight + 12);
+    const lowest = view.height - this.card.offsetHeight - bottom - 20;
+    this.card.style.top = `${Math.max(-8, Math.min(lowest, Math.max(Math.min(90, top), p.y)))}px`;
   }
 
   private nameOf(ref: NodeRef): string {

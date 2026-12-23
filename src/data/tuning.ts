@@ -12,6 +12,9 @@ export const EVE_TICK = Math.ceil((357 / YEAR_DAYS) * YEAR_TICKS);
 export const WARNING_SECONDS = 30;
 
 export const SANTA_SPEED = 4;
+/** When fog is as near to Santa as the first number of tiles, it clears as far as the second. */
+export const SIGHT_NEAR = 3;
+export const SIGHT_FAR = 7;
 export const CHEER_RADIUS = 4;
 export const CHEER_BOOST = 1.3;
 

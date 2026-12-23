@@ -54,7 +54,7 @@ export const UI = {
   tutorial: 'Tutorial',
   toGame: 'To the real game',
   choiceTitle: 'How brave are you?',
-  choiceText: 'On 24.12 Santa flies off with the toys. The elves work on, and on New Year’s Day he is back with a longer list. Each difficulty has a village of its own.',
+  choiceText: 'On 24.12 Santa flies off with the toys, and the list has to be full by then. The elves work on, and on New Year’s Day he is back with a longer list. Each difficulty has a village of its own.',
   carryOn: (road: string, year: number) => `Carry on: ${road}, year ${year}`,
   difficulty: 'Difficulty',
   villageAt: (year: number, date: string) => `Your village: year ${year}, ${date}`,
@@ -64,6 +64,9 @@ export const UI = {
   newVillage: (road: string) => `New village on ${road}`,
   newVillageSure: (road: string, year: number) => `Leave your ${road} village for good? It is in year ${year}.`,
   newVillageYes: 'Yes, leave it',
+  restart: 'Start over',
+  restartSure: (road: string, year: number) => `Start over from year 1? Your ${road} village is in year ${year}, and it will be gone for good.`,
+  restartYes: 'Yes, start over',
   menu: 'Main menu',
   year: (n: number) => `Year ${n}`,
   practice: 'Practice',
@@ -80,6 +83,8 @@ export const UI = {
   stormOver: 'The blizzard is over.',
   letterCame: (n: number, what: string) => `A late letter: ${n} more ${what}, please!`,
   wholeMap: 'Whole map',
+  map: 'Map',
+  placing: (what: string) => `${what}: tap a place, or drag it there.`,
   step: (n: number, of: number) => `Step ${n} of ${of}. `,
   notNeeded: 'The workshop does not need this for its blueprint.',
   start: 'Start',
@@ -110,6 +115,9 @@ export const UI = {
   atLeast: (n: number) => `at least ${n} toys in all`,
   practiceDone: 'The list is full!',
   practiceText: 'That is all there is to it. In the real game nobody stops: the village grows, and every year the list is longer.',
+  gameOver: 'Game over',
+  gameOverText: (year: number) => `Santa had to leave in year ${year}, and the list was not full.`,
+  yearAgain: (year: number) => `Start year ${year} again`,
   christmasOf: (year: number) => `Christmas, year ${year}`,
   /** `odd` of them were made in the dark. */
   flown: (n: number, odd: number) => {
@@ -141,7 +149,7 @@ export const ROAD_TEXT: Record<Road, { name: string; mood: string; about: string
 const CHRISTMAS_NEWS: Record<number, string[]> = {
   1: [
     'Snow sheep give wool. The spinnery turns wool into cloth.',
-    'A teddy needs 2 cloth and 1 wool, straight from the sheep. Click a workshop to choose its blueprint.',
+    'A teddy needs 2 cloth and 1 wool, straight from the sheep. Select a workshop to choose its blueprint.',
     'Ribbons that leave the same place take turns. When you have built enough, untie the storehouse, or it keeps getting its half.',
     'You start with little wood: tie a ribbon from the spruces to the storehouse.',
   ],
@@ -150,7 +158,7 @@ const CHRISTMAS_NEWS: Record<number, string[]> = {
     'Ore → tin stove → cogworks makes cogs for the trains. The stove is built of planks and ore, the cogworks of planks and tin.',
     'A workshop keeps making the same toy until you give it a new blueprint. An elf cabin brings two more elves.',
   ],
-  3: ['A lake has come out of the fog in the west, with sheep and spruces behind it. It cannot be crossed, but it is lovely to look at.', 'V shows the whole map.'],
+  3: ['A lake has come out of the fog in the west, with sheep and spruces behind it. It cannot be crossed, but it is lovely to look at.', 'The Whole map button shows all of it.'],
   4: ['The north is open: ore and berries, in deep snow.', 'A music box needs 1 plank, 2 cogs and 1 cloth.', 'Elves are slow in deep snow until they have trodden a path through it.'],
   5: ['The marsh in the south-west is open, with spruces of its own.', 'A blizzard slows everybody down for 20 seconds, except on trodden paths. Elves near Santa work faster.'],
   6: ['The far hill in the south-east is open: more ore, more spruces.', 'A robot needs 2 tin, 2 cogs and 1 paint. It has a heart on its chest.'],
@@ -178,7 +186,7 @@ const NIGHTMARE_NEWS: Record<number, string[]> = {
   ],
   1: [
     'Snow sheep give wool. The spinnery turns wool into cloth.',
-    'A teddy needs 2 cloth and 1 wool, straight from the sheep. Click a workshop to choose its blueprint.',
+    'A teddy needs 2 cloth and 1 wool, straight from the sheep. Select a workshop to choose its blueprint.',
     'Ribbons that leave the same place take turns. When you have built enough, untie the storehouse, or it keeps getting its half.',
     'You start with little wood: tie a ribbon from the spruces to the storehouse.',
   ],
@@ -186,12 +194,12 @@ const NIGHTMARE_NEWS: Record<number, string[]> = {
     'The snow has melted from the ore hill in the east. Something else has woken up, too.',
     'Ore → tin stove → cogworks makes cogs for the trains. The stove is built of planks and ore, the cogworks of planks and tin.',
     'A nightmare drifts in from the fog and sits on a factory. The factory stops, and everything around it turns into a nightmare. The longer it sits, the further it spreads.',
-    'Elves are slow in the dark, and toys made there come out wrong. Only Santa can chase it away: walk close (WASD) and stay for a second. Then the snow heals.',
+    'Elves are slow in the dark, and toys made there come out wrong. Only Santa can chase it away: walk close and stay for a second. Then the snow heals.',
   ],
   3: [
     'The children have begun to wish for spiders. A cuddly spider needs 1 cloth, 2 cogs and 1 paint.',
     'A lake has come out of the fog in the west, with sheep and spruces behind it. Do not look into it for long.',
-    'V shows the whole map.',
+    'The Whole map button shows all of it.',
   ],
   4: [
     'A music box needs 1 plank, 2 cogs and 1 cloth. It is a friendly song, if nobody disturbs it.',
@@ -222,6 +230,13 @@ const NIGHTMARE_NEWS: Record<number, string[]> = {
     'Everything comes this year: blizzards, a late letter, and nightmares without end.',
     'They are still afraid of one thing. It wears a red coat.',
   ],
+};
+
+/** The same advice where there is no mouse or keyboard. */
+export const TOUCH_HINTS: Partial<Record<HintId, string>> = {
+  sawmill: 'Toys need planks. Pick the sawmill below, then tap the snow near the spruces.',
+  saving: 'Planks are on their way to the storehouse. Elves near Santa work faster: tap the snow to send him there.',
+  waiting: 'You have an idle elf. Tap a ribbon and press + to give it a job.',
 };
 
 export const HINTS: Record<HintId, string> = {

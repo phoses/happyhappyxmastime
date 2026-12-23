@@ -8,7 +8,7 @@ What the game is and how it plays. How it is built is in [technic.md](technic.md
 
 You are Santa. It is New Year's Day, the sleigh is empty, and Christmas Eve is five minutes away. Command your elves to gather materials, build factories and carry goods between them until finished toys pile up in the sleigh. On 24.12 you fly off with the toys while the elves go on working. A week later you are back with a longer list.
 
-**The game is one continuous run without levels, and it never ends.**
+**The game is one continuous run without levels, and it goes on for as long as every list is full.** A list that is not full on 24.12 is game over, and the player starts the same year again.
 
 Happy Happy Christmas Time is an original game in the factory-automation genre. Its twist is that **there are no conveyor belts or machines that move things: elves are the logistics.** Every item on the map is in somebody's arms, so the player's real resource is elf time.
 
@@ -170,19 +170,21 @@ Casual uses only the five ordinary toys: tops, teddy bears, trains, music boxes 
 1. **Variety:** the minimum number of every toy on the wish letter.
 2. **Total:** the minimum total number of toys. Any toy counts.
 
-**On 24.12 Santa leaves, full list or not.** Everything in the sleigh goes with him, also what is more than the list asked for. A postcard shows the toys that were actually made flying around the world, the stars, and what was missing ("3 trains short"). The elves go on working. What they finish before New Year waits in the yard and counts for the next list.
+**On 24.12 Santa leaves.** Everything in the sleigh goes with him, also what is more than the list asked for. A postcard shows the toys that were actually made flying around the world, and the stars. The elves go on working. What they finish before New Year waits in the yard and counts for the next list.
 
-**On 1.1 Santa is back with the next list.** It is harder also when the last one was not full. There is no losing: a list that is not full gives no stars, and that is all.
+**On 1.1 Santa is back with the next list.**
+
+**Game over:** if the list is not full when Santa leaves, the game stops and tells what was missing ("3 trains short"). The player can start the year again: the village goes back to exactly what it was on 1.1 of that year, with the same list. Earlier years are not lost. The tutorial cannot be lost.
 
 Stars: ★ full by 24.12, ★★ full before December (274 s), ★★★ full before November (250 s). The pause page tells how many lists have been full, the stars, and how many toys have flown out.
 
 ## 11. The years
 
-**The choice.** Before the first year the player picks Casual or Nightmare. Each has a village of its own, and the player can go from one to the other through the main menu. "New village" leaves the old one for good and begins again from year 1.
+**The choice.** Before the first year the player picks Casual or Nightmare. Each has a village of its own, and the player can go from one to the other through the main menu. "New village" leaves the old one for good and begins again from year 1. "Start over" does the same from the pause page, and from the game over page after year 1. It asks first, and the village of the other difficulty stays. In the tutorial it begins the practice again.
 
 **What stays.** Everything: buildings, ribbons, elves, cabins, trodden paths, the storehouse, and whatever is on its way. At New Year new elves move in until the number in the table is reached (elves from cabins come on top). Nightmares that nobody has chased away stay too.
 
-**What opens.** Everything beyond the village lies in snow fog. Nobody can see, walk or build there. For nine years each New Year clears a new piece of the world (the map is 58×58 tiles, but its edge is never seen):
+**What opens.** Everything beyond the village lies in snow fog. Nobody can see or build there, and elves do not go in. **Santa clears it by walking into it**, from the first year on: when fog is 3 tiles away, everything he can reach within 7 tiles comes out of it, and groves always come out whole. Clicking on fog sends him there. What he has cleared stays clear. Besides that, for nine years each New Year clears a new piece of the world by itself (the map is 58×58 tiles, but its edge is never seen):
 
 | Year | Opens | Where | What is there |
 |---|---|---|---|
@@ -294,18 +296,20 @@ Tuning order when a year feels wrong: the total first, then number of elves, the
 | Action | Mouse and keyboard | Touch |
 |---|---|---|
 | Move Santa | WASD or arrows, or click empty snow | Tap the ground |
-| Move the view | Follows Santa; middle-drag to look around | Two-finger drag |
+| Move the view | Follows Santa; middle-drag to look around | Drag on open snow, or with two fingers |
 | Zoom | Wheel | Pinch |
-| See the whole map | V, again to go back | Whole map button |
+| See the whole map | V, again to go back | Map button |
 | Draw a ribbon | Drag from A to B; the view slides at the edge of the screen | Drag from A to B |
 | Elves on a ribbon | Click the ribbon, then + / −, or wheel over it | Tap the ribbon, then + / − |
-| Build | Bottom bar or keys 1–8, then click | Bottom bar, then tap |
+| Build | Bottom bar or keys 1–8, then click | Bottom bar, then tap, or drag: the building floats above the finger |
 | Cancel | Esc or right click | ✕ button |
 | Demolish or delete | Select, then Delete | Select, then bin |
 | Skip to 24.12, stop skipping | N | ▶▶ 24.12 button |
 | Read this year's letter again | L | Letter button |
 | Pause | P | Pause button |
 | Sound off and on | M | Sliders in the pause menu |
+
+A finger is less exact than a mouse, so it also finds things up to 14 pixels away. When Santa is sent to a place the player has moved the view to, the view waits there until he arrives.
 
 ## 14. Teaching
 

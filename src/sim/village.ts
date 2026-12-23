@@ -2,6 +2,7 @@ import type { ItemId } from '../data/items';
 import { ROAD_IDS, yearPlan, type Plan } from '../data/years';
 import { CABIN_ELVES, PATH_AFTER_STEPS, YEAR_TICKS } from '../data/tuning';
 import { seasonOf, yearOf } from './calendar';
+import { worldRows } from './explore';
 import { judge } from './result';
 import { add, count, findSources, footprint, index, middle, nodeCenter, ofKind, spawnElf, terms, terrainOf, tilesNear, type GameState, type Tile } from './state';
 
@@ -29,6 +30,7 @@ export function christmas(s: GameState): void {
   // He will get off where he got on.
   s.santa.pos = middle(tilesNear(s, nodeCenter(s, { kind: 'building', id: sleigh.id })!)[0]);
   delete s.santa.target;
+  delete s.santa.seek;
   delete s.santa.next;
   s.events.push({ type: 'christmas', toys, odd, result });
 }
@@ -61,6 +63,8 @@ export interface Village extends Omit<GameState, 'tiles' | 'events'> {
   world: number;
   /** One character per tile: how trodden the snow is, as a digit in base 36. */
   snow: string;
+  /** One character per tile: 1 where the fog has cleared. Villages from before Santa could clear it have none. */
+  seen?: string;
 }
 
 const TRODDEN = PATH_AFTER_STEPS;
@@ -77,6 +81,7 @@ export function pack(s: GameState): Village {
   return {
     ...structuredClone(rest), world: worldOf(yearPlan(s.road!, yearOf(s))),
     snow: tiles.map((t) => (t.path ? TRODDEN : Math.min(TRODDEN - 1, t.steps)).toString(36)).join(''),
+    seen: tiles.map((t) => (t.terrain === 'fog' ? 0 : 1)).join(''),
   };
 }
 
@@ -86,12 +91,13 @@ export function unpack(v: Village | undefined): GameState | undefined {
     if (!v || !ROAD_IDS.includes(v.road!) || !Number.isInteger(v.tick) || v.tick < 0) return undefined;
     const plan = yearPlan(v.road!, Math.floor(v.tick / YEAR_TICKS) + 1);
     if (v.world !== worldOf(plan)) return undefined;
-    const { world: _, snow, ...rest } = structuredClone(v);
+    const { world: _, snow, seen, ...rest } = structuredClone(v);
     const rows = plan.map.join('');
-    if (snow.length !== rows.length) return undefined;
+    if (snow.length !== rows.length || (seen !== undefined && seen.length !== rows.length)) return undefined;
+    const everything = worldRows(v.road!).join('');
     const tiles = [...rows].map((c, i): Tile => {
       const steps = parseInt(snow[i], 36) || 0;
-      return { terrain: terrainOf(c), steps, path: steps >= TRODDEN };
+      return { terrain: terrainOf(seen?.[i] === '1' ? everything[i] : c), steps, path: steps >= TRODDEN };
     });
     // Villages from before the dark could spread know nothing of it.
     rest.dark ??= [];

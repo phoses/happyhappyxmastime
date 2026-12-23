@@ -15,7 +15,7 @@ import { dim, dreamOf, findDark, onlyInDark, TILE_CIRCLE } from './dark';
 import { curve, DRAWINGS_PER_SECOND, random, stamp, VARIANTS, wobble, type Sprite } from './crayon';
 import type { Effects } from './effects';
 import { drawDarkFog, drawFog, FOG_COLOR, hidingPlaces } from './fog';
-import { darkGround, ground } from './ground';
+import { drawGround } from './ground';
 import { drawItem } from './items';
 import { toScreen, viewToWorld, type Camera } from './iso';
 import { mood, type Dream } from '../mood';
@@ -45,7 +45,7 @@ export interface View {
   still: boolean;
   /** How hard it is snowing, from 0 to 1. */
   storm: number;
-  /** After New Year last year's fog melts: how far it has come, from 0 to 1. */
+  /** While fog melts, at New Year or in front of Santa: how far it has come, from 0 to 1. */
   melting?: number;
 }
 
@@ -471,14 +471,10 @@ export function drawScene(g: CanvasRenderingContext2D, s: GameState, v: View): v
   g.setTransform(v.dpr * cam.zoom, 0, 0, v.dpr * cam.zoom, v.dpr * (v.width / 2 - cam.x * cam.zoom), v.dpr * (v.height / 2 - cam.y * cam.zoom));
   g.imageSmoothingQuality = 'high';
 
-  const paper = ground(s);
-  g.drawImage(paper.canvas, -paper.ox, -paper.oy, paper.w, paper.h);
+  drawGround(g, s);
   // On top of it, wherever a nightmare has spread, its other face.
   const dark = findDark(s, v);
-  if (dark) {
-    const other = darkGround(s);
-    onlyInDark(g, (to) => to.drawImage(other.canvas, -other.ox, -other.oy, other.w, other.h));
-  }
+  if (dark) onlyInDark(g, (to) => drawGround(to, s, true));
   for (let y = 0; y < s.height; y++) {
     for (let x = 0; x < s.width; x++) {
       if (!s.tiles[y * s.width + x].path) continue;
@@ -602,7 +598,23 @@ function insidePoly(p: Vec, pts: Vec[]): boolean {
   return hit;
 }
 
-export function pick(s: GameState, v: View, view: Vec): { ribbon?: number; node?: NodeRef } {
+export interface Hit { ribbon?: number; node?: NodeRef }
+
+/** What is under a point of the screen. A finger is not exact: it also finds what is within `reach` pixels, the nearest first. */
+export function pick(s: GameState, v: View, view: Vec, reach = 0): Hit {
+  const exact = pickAt(s, v, view);
+  if (!reach || exact.node || exact.ribbon !== undefined) return exact;
+  for (const r of [reach / 2, reach]) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const near = pickAt(s, v, { x: view.x + Math.cos(a) * r, y: view.y + Math.sin(a) * r });
+      if (near.node || near.ribbon !== undefined) return near;
+    }
+  }
+  return exact;
+}
+
+function pickAt(s: GameState, v: View, view: Vec): Hit {
   const p = viewToWorld(v.camera, v.width, v.height, view);
   for (const r of [...s.ribbons].reverse()) {
     const t = ribbonTag(s, r);

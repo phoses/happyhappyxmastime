@@ -3,7 +3,7 @@ import { yearPlan } from './data/years';
 import { SANTA_ID } from './render/scene';
 import { santaAway } from './sim/calendar';
 import { execute, type Command, type Outcome } from './sim/commands';
-import { newGame, type GameEvent, type GameState, type Vec } from './sim/state';
+import { newGame, type GameEvent, type GameState, type Result, type Vec } from './sim/state';
 import { step } from './sim/step';
 
 const MAX_STEPS_PER_FRAME = 5;
@@ -14,7 +14,9 @@ const MAX_SKIPPED_PER_FRAME = 60;
 /** Ties real time to the simulation and remembers what the drawing needs. */
 export class Game {
   state: GameState = newGame(yearPlan('christmas', 1), 'christmas');
-  mode: 'title' | 'choice' | 'letter' | 'play' | 'paused' | 'done' = 'title';
+  mode: 'title' | 'choice' | 'letter' | 'play' | 'paused' | 'done' | 'over' = 'title';
+  /** How the list stood when Santa had to leave without a full one. */
+  lost?: Result;
   /** On the way to 24.12 at full speed. */
   skipping = false;
   before = new Map<number, Vec>();
@@ -25,6 +27,7 @@ export class Game {
 
   open(state: GameState): void {
     this.state = state;
+    delete this.lost;
     this.skipping = false;
     this.before.clear();
     this.debt = 0;
@@ -68,8 +71,13 @@ export class Game {
     for (const m of s.mares) this.before.set(m.id, { ...m.pos });
     for (const e of s.elves) this.before.set(e.id, { ...e.pos });
     step(s);
-    // The practice is over as soon as its list is full. The real game never ends.
+    // The practice is over as soon as its list is full. The real game goes on for as long as every list is.
     if (this.tutorial && s.filled !== undefined) this.mode = 'done';
+    const eve = s.events.find((e) => e.type === 'christmas');
+    if (!this.tutorial && eve && !eve.result.full) {
+      this.mode = 'over';
+      this.lost = eve.result;
+    }
     for (const e of s.events) this.onEvent(e);
   }
 }

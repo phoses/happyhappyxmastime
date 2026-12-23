@@ -2,13 +2,19 @@ import { BUILDINGS, type BuildableId } from '../data/buildings';
 import type { ItemId } from '../data/items';
 import type { Game } from '../game';
 import { toTile, viewToWorld } from '../render/iso';
-import { pick, type View } from '../render/scene';
+import { pick, type Hit, type View } from '../render/scene';
 import { canPlace } from '../sim/commands';
 import { sameNode, type NodeRef, type ReasonId, type Vec } from '../sim/state';
 import { carriable } from '../sim/stock';
 
 const DRAG_START = 8;
 export const ZOOM = { min: 0.3, max: 2.2 };
+/** The view never zooms out further than this, but on a phone the whole map can already be smaller. */
+const zoomTo = (now: number, goal: number): number => Math.max(Math.min(ZOOM.min, now), Math.min(ZOOM.max, goal));
+/** A finger finds things this many pixels away. */
+const FINGER = 14;
+/** A building that is dragged into place floats this far above the finger, which would hide it. */
+const LIFT = 64;
 /** Dragging this close to the edge of the screen slides the map, this many pixels a second. */
 const EDGE = 50;
 const SLIDE = 600;
@@ -20,7 +26,7 @@ const KEYS: Record<string, Vec> = {
 
 /** Turns mouse, touch and keyboard into commands. */
 export class Controls {
-  /** Set by middle-dragging; cleared when Santa walks again. */
+  /** How far the player has moved the view away from Santa. It shrinks when Santa walks that way. */
   pan: Vec = { x: 0, y: 0 };
   onRefused: (r: ReasonId) => void = () => {};
   onChoice: (c: { items: ItemId[]; at: Vec } | undefined) => void = () => {};
@@ -32,7 +38,12 @@ export class Controls {
 
   private held = new Set<string>();
   private press?: { at: Vec; node?: NodeRef };
-  private panning?: Vec;
+  private panning = false;
+  /** The last thing that pointed at the map was a finger. */
+  private touch = false;
+  /** A finger is dragging a new building into place. */
+  private carrying = false;
+  private slides = true;
   /** Fingers on the screen. Two of them move and zoom the view. */
   private fingers = new Map<number, Vec>();
   private pinched = false;
@@ -56,6 +67,7 @@ export class Controls {
 
   startBuilding(kind: BuildableId): void {
     this.clear();
+    if (this.touch) this.pointer = { x: this.view.width / 2, y: this.view.height / 2 };
     this.view.ghost = { kind, at: { x: 0, y: 0 }, ok: false };
     this.moveGhost();
   }
@@ -87,6 +99,23 @@ export class Controls {
   private world(): Vec {
     return viewToWorld(this.view.camera, this.view.width, this.view.height, this.pointer);
   }
+  private hit(): Hit {
+    return pick(this.game.state, this.view, this.pointer, this.touch ? FINGER : 0);
+  }
+  /** Moves the view by this many pixels of the screen. */
+  private slide(x: number, y: number): void {
+    if (!this.slides) return;
+    const c = this.view.camera;
+    this.shift({ x: -x / c.zoom, y: -y / c.zoom });
+  }
+  /** The camera goes along at once; otherwise the map would lag behind the finger. */
+  private shift(by: Vec): void {
+    const c = this.view.camera;
+    this.pan.x += by.x;
+    this.pan.y += by.y;
+    c.x += by.x;
+    c.y += by.y;
+  }
   private tilePoint(): Vec {
     const w = this.world();
     return toTile(w.x, w.y);
@@ -96,16 +125,18 @@ export class Controls {
     const g = this.view.ghost;
     if (!g) return;
     const size = BUILDINGS[g.kind].size;
-    const t = this.tilePoint();
+    const w = viewToWorld(this.view.camera, this.view.width, this.view.height, { x: this.pointer.x, y: this.pointer.y - (this.carrying ? LIFT : 0) });
+    const t = toTile(w.x, w.y);
     g.at = { x: Math.round(t.x - size / 2), y: Math.round(t.y - size / 2) };
     g.ok = canPlace(this.game.state, g.kind, g.at).ok;
   }
 
   /** Called every frame: the map moves under a still pointer too. */
   frame(seconds: number, slides: boolean): void {
+    this.slides = slides;
     this.moveGhost();
-    if (!this.view.drag) return;
-    this.view.drag.to = this.tilePoint();
+    if (this.view.drag) this.view.drag.to = this.tilePoint();
+    else if (!this.carrying) return;
     if (!slides) return;
     // Ribbons can be longer than the screen: the map slides along at its edges.
     const { width, height, camera } = this.view;
@@ -117,6 +148,7 @@ export class Controls {
 
   private point(e: PointerEvent | WheelEvent): void {
     this.pointer = { x: e.clientX, y: e.clientY };
+    this.touch = 'pointerType' in e && e.pointerType === 'touch';
   }
 
   private lift(e: PointerEvent): void {
@@ -132,9 +164,12 @@ export class Controls {
     const c = this.view.camera;
     this.onZoom();
     const ratio = Math.hypot(now.x - other.x, now.y - other.y) / Math.max(1, Math.hypot(old.x - other.x, old.y - other.y));
-    c.zoom = Math.max(ZOOM.min, Math.min(ZOOM.max, c.zoom * ratio));
-    this.pan.x -= (now.x - old.x) / 2 / c.zoom;
-    this.pan.y -= (now.y - old.y) / 2 / c.zoom;
+    // The place between the fingers stays between them.
+    const { width, height } = this.view;
+    const held = viewToWorld(c, width, height, { x: (old.x + other.x) / 2, y: (old.y + other.y) / 2 });
+    c.zoom = zoomTo(c.zoom, c.zoom * ratio);
+    const slid = viewToWorld(c, width, height, { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 });
+    this.shift({ x: held.x - slid.x, y: held.y - slid.y });
   }
 
   private down(e: PointerEvent): void {
@@ -150,7 +185,7 @@ export class Controls {
     if (this.game.mode !== 'play') return;
     if (e.button === 1) {
       e.preventDefault();
-      this.panning = { ...this.pointer };
+      this.panning = true;
       this.canvas.setPointerCapture(e.pointerId);
       return;
     }
@@ -161,10 +196,11 @@ export class Controls {
     if (this.view.ghost) {
       this.moveGhost();
       if (e.pointerType === 'mouse') this.place(e.shiftKey);
+      else this.press = { at: { ...this.pointer } };
       return;
     }
     this.canvas.setPointerCapture(e.pointerId);
-    const hit = pick(this.game.state, this.view, this.pointer);
+    const hit = this.hit();
     this.press = { at: { ...this.pointer }, node: hit.node };
   }
 
@@ -176,16 +212,22 @@ export class Controls {
     const old = this.pointer;
     this.point(e);
     if (this.panning) {
-      this.pan.x -= (this.pointer.x - old.x) / this.view.camera.zoom;
-      this.pan.y -= (this.pointer.y - old.y) / this.view.camera.zoom;
+      this.slide(this.pointer.x - old.x, this.pointer.y - old.y);
       return;
     }
     if (this.game.mode !== 'play') return;
-    const hit = pick(this.game.state, this.view, this.pointer);
+    const p = this.press;
+    const moved = !!p && Math.hypot(this.pointer.x - p.at.x, this.pointer.y - p.at.y) > DRAG_START;
+    if (this.view.ghost && moved) this.carrying = true;
+    else if (this.touch && moved && !p.node) {
+      // One finger on open snow moves the view.
+      this.panning = true;
+      return;
+    }
+    const hit = this.hit();
     this.view.hover = hit.node;
     this.canvas.style.cursor = this.view.ghost ? 'copy' : hit.node ? 'grab' : hit.ribbon ? 'pointer' : 'default';
-    const p = this.press;
-    if (p?.node && !this.view.drag && Math.hypot(this.pointer.x - p.at.x, this.pointer.y - p.at.y) > DRAG_START) {
+    if (p?.node && !this.view.drag && moved) {
       const from = p.node;
       const s = this.game.state;
       this.clear();
@@ -203,8 +245,9 @@ export class Controls {
     this.lift(e);
     if (afterPinch) return;
     this.point(e);
-    if (e.button === 1) {
-      delete this.panning;
+    if (this.touch) delete this.view.hover;
+    if (this.panning) {
+      this.cancelDrag();
       return;
     }
     if (this.game.mode !== 'play' || e.button === 2) {
@@ -212,6 +255,8 @@ export class Controls {
       return;
     }
     if (this.view.ghost && e.pointerType !== 'mouse') {
+      if (this.carrying) this.pointer.y -= LIFT;
+      this.cancelDrag();
       this.moveGhost();
       this.place(false);
       return;
@@ -220,7 +265,7 @@ export class Controls {
     const drag = this.view.drag;
     this.cancelDrag();
     if (!press) return;
-    const hit = pick(this.game.state, this.view, this.pointer);
+    const hit = this.hit();
     if (drag) {
       // Tags float above buildings; when dropping a ribbon only the building below matters.
       const target = hit.node ?? this.nodeAtTile();
@@ -272,6 +317,8 @@ export class Controls {
   private cancelDrag(): void {
     delete this.press;
     delete this.view.drag;
+    this.panning = false;
+    this.carrying = false;
   }
 
   changeElves(ribbon: number, delta: 1 | -1): void {
@@ -291,7 +338,7 @@ export class Controls {
     }
     const c = this.view.camera;
     this.onZoom();
-    c.zoom = Math.max(ZOOM.min, Math.min(ZOOM.max, c.zoom * Math.exp(-e.deltaY * 0.001)));
+    c.zoom = zoomTo(c.zoom, c.zoom * Math.exp(-e.deltaY * 0.001));
   }
 
   private key(e: KeyboardEvent, isDown: boolean): void {

@@ -17,7 +17,7 @@ How the game is built. Rules and numbers come from [mechanics.md](mechanics.md),
 
 No runtime libraries. If Canvas 2D misses the performance budget in section 10, only `render/` needs replacing, for example with PixiJS.
 
-Supported: the two latest versions of Chrome, Edge, Firefox and Safari. Desktop first, tablets second.
+Supported: the two latest versions of Chrome, Edge, Firefox and Safari. Desktop first, tablets and phones second, upright or sideways, from 320 pixels wide.
 
 ## 2. Main principle: simulation and drawing are separate
 
@@ -129,7 +129,7 @@ H  storehouse (top corner)              X  sleigh (top corner)
 
 Map size is 18×18 in the tutorial and 58×58 in the world. The clear ground never reaches the corners, and hardly ever the edge.
 
-**The turn of the year** is part of the simulation (`sim/village.ts`). `christmas` empties the sleigh and writes the result into `past`. `newYear` takes goals and hazards from the new plan, moves new elves in and turns opened fog into ground. Everything else goes on without a pause, and the books (`ledger`) stay balanced from year to year.
+**The turn of the year** is part of the simulation (`sim/village.ts`). `christmas` empties the sleigh and writes the result into `past`. `newYear` takes goals and hazards from the new plan, moves new elves in and turns opened fog into ground. Santa opens fog too: `explore` in `sim/explore.ts` runs after he has moved. Everything else goes on without a pause, and the books (`ledger`) stay balanced from year to year.
 
 ## 5. State
 
@@ -255,8 +255,8 @@ Clicks check characters and buildings from front to back first, then the tile un
 - At load time each sprite is drawn to an off-screen canvas in **3 slightly different versions**.
 - During play the version changes 8 times a second, so the drawing appears alive.
 - Only finished images are copied during play. Lines are not redrawn every frame.
-- The clear ground is one image, drawn once a year. On Nightmare there is a second one, with its other face, painted 1.5 s after New Year. `Crayon` touches only the part of the sheet it draws on; without that, the whole world took 2 s instead of 0.25 s.
-- The fog is two images, drawn once a year: a still one that covers everything beyond the clear ground, and a mist that sways over its edge. Outside them the screen has the plain colour of the fog, so there is no edge to see. At New Year the fog of last year fades away on top.
+- The ground is one image of the whole world, drawn once, of which only the clear part is shown. Clearing fog therefore does not paint it again. On Nightmare there is a second one, with its other face. `Crayon` touches only the part of the sheet it draws on; without that, the whole world took 2 s instead of 0.25 s.
+- The fog is two images, drawn again whenever some of it clears: a still one that covers everything beyond the clear ground, and a mist that sways over its edge. Outside them the screen has the plain colour of the fog, so there is no edge to see. The old fog fades away on top, in 4 s at New Year and 0.9 s in front of Santa.
 - Sprites are made at the screen's pixel density, at most 2×.
 
 ### Mood
@@ -275,8 +275,9 @@ The rules know only where it is dark: `depthAt` in `sim/dread.ts` tells how many
 
 - **Interface:** HTML elements read the state 10 times a second and update only what changed. Bubbles above buildings are drawn on the canvas so that they follow the map.
 - **Input:** Pointer Events handle mouse and touch in the same code.
+- **Phones:** the last part of `ui/style.css` is the layout for windows at most 600 px wide or 500 px high. Key names and mouse advice are left out where the pointer is a finger (`byTouch` in `ui/dom.ts`, `TOUCH_HINTS` in `data/strings.ts`). Only the bars, veils and post keep clear of notches; the map fills the whole screen.
 - **Sound:** starts at the player's first click, as browsers require. Volume settings for music and effects are separate, and M turns everything off. The songs are three MP3 files in `music/`, played by audio elements. The two dark ones are fetched only for Nightmare. Each goes on from where it was when it is heard again. `audio/songs.ts` knows the measured speed and first beat of each, and factory sounds are scheduled 0.35 s ahead on that beat: **a new recording needs new numbers there**.
-- **Saving:** key `elfctrio.save.v1` (the game's first name, kept so that no progress is lost) with the difficulty played last, a village for each difficulty, and the settings (music, effects, calm lines). A village is the whole state at any moment, packed without its tiles: about 10 kB. It is stored every 10 s, on pause, at Christmas, at New Year and when the page is hidden, so at most 10 s are ever lost. It carries a fingerprint of its map: changing the map makes old villages useless, and the player begins a new one. A village from when the game had levels goes on as a year (level 2 becomes year 1). A broken or missing save starts fresh instead of crashing. The tutorial is never saved.
+- **Saving:** key `elfctrio.save.v1` (the game's first name, kept so that no progress is lost) with the difficulty played last, a village for each difficulty, and the settings (music, effects, calm lines). A village is the whole state at any moment, packed without its tiles, but with a map of where the fog has cleared: about 13 kB. It is stored every 10 s, on pause, at Christmas, at New Year and when the page is hidden, so at most 10 s are ever lost. The village of the last 1.1 is kept next to it (`starts`). When a Christmas is lost, `yearAgain` puts it back at once, so closing the page does not get around the game over. It carries a fingerprint of its map: changing the map makes old villages useless, and the player begins a new one. A village from when the game had levels goes on as a year (level 2 becomes year 1). A broken or missing save starts fresh instead of crashing. The tutorial is never saved.
 
 ## 10. Performance budget
 
@@ -306,7 +307,8 @@ Measured in year 9, when the whole world is open, on an ordinary office laptop:
 - Same seed and commands → same final state.
 - A toy in an elf's arms on Christmas Eve does not count for this year. It counts for the next one.
 - Enough toys but a missing kind → the list is not full. All kinds but too small a total → not full either.
-- Santa leaves on 24.12 with or without a full list, and the elves do not stop.
+- In the simulation Santa leaves on 24.12 with or without a full list, and the elves do not stop. `Game` stops the real game if the list is not full.
+- A lost year starts again from exactly the village of its first morning.
 - Every year asks for more toys and more work than the one before, checked for forty years.
 - Skipping gives exactly the same village as waiting.
 - A village can be saved and opened at any moment and goes on the same way.

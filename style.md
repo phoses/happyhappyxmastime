@@ -144,6 +144,7 @@ Panels are torn or cut paper held by tape. Buttons are drawn boxes that sag when
 - **Calendar:** a wall calendar with the year on its red top, today's date, a row of twelve boxes for the months, and the time left until 24.12. The box of this month is yellow and December has a red edge. It shakes during the last 30 s if the list is not full.
 - **▶▶ 24.12** under the calendar lets time run to Christmas Eve. While it runs, the button turns yellow and says Stop.
 - **Nothing that happens at Christmas or New Year stops the game.** The postcard and the letter lie at the sides of the map and can be closed. On a small screen the letter comes first and the postcard after it.
+- **On a phone** the buttons have short names or pictures only, and while a building looks for its place the lower bar makes room for the map.
 - **Wish letter:** a toy that has reached its minimum gets a crayon tick.
 - **Font:** Patrick Hand (open licence), stored with the game. At least 16 px. Numbers are large.
 - **Tone:** short, warm sentences without blame. "The sawmill is hungry for wood." Not: "ERROR: insufficient input."
@@ -162,7 +163,8 @@ Accessibility:
 3. **The first wish letter,** before the clock starts.
    **The fog** has no edge and no corners: soft puffs over the clear ground, crayon drifts further out, then plain colour to the edge of the screen.
 4. **24.12:** the sleigh takes off from the yard with Santa and the toys, and leaves tracks in the snow. The elves go on working.
-5. **The postcard:** a small picture at the right edge. The sleigh flies over a round, crayon-drawn Earth. **The toys the player made** fall by parachute, and one window lights up for each. Under it are the stars, or a kind word about who is still waiting: "Somebody is still waiting: 4 cuddly spiders short." Never "you lost".
+5. **The postcard:** a small picture at the right edge. The sleigh flies over a round, crayon-drawn Earth. **The toys the player made** fall by parachute, and one window lights up for each. Under it are the stars.
+   **Game over** comes instead when the list is not full: a sheet of paper over the village that tells who is still waiting ("4 cuddly spiders short"), with a button to start the year again.
 6. **New Year:** the sleigh lands, the new wish letter comes in at the left edge, new elves walk out, and the snow fog melts from the new land in about 4 s.
 7. **The end of the tutorial:** a short note that sends the player to the real game.
 

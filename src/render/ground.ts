@@ -1,18 +1,21 @@
-import type { GameState, Terrain, Vec } from '../sim/state';
-import { clearBox } from './fog';
+import { worldRows } from '../sim/explore';
+import { terrainOf, type GameState, type Terrain, type Vec } from '../sim/state';
+import { boxOf, clearBox } from './fog';
 import { Crayon, curve, random, type Sprite } from './crayon';
 import { toScreen } from './iso';
 import { inMood, tint } from '../mood';
 import { eyes } from './sprites/haunt';
 import { C } from './palette';
 
-type Kept = { of: GameState['tiles']; sprite: Sprite };
+/** Everything that can ever come out of the fog. */
+interface Land { width: number; height: number; tiles: Terrain[] }
+type Kept = { of: unknown; sprite: Sprite };
 let kept: Kept | undefined;
 let keptDark: Kept | undefined;
 
 /** Rounded outlines of all patches of one kind of ground. */
-function shores(s: GameState, wanted: (t: Terrain) => boolean): Vec[][] {
-  const is = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < s.width && y < s.height && wanted(s.tiles[y * s.width + x].terrain);
+function shores(s: Land, wanted: (t: Terrain) => boolean): Vec[][] {
+  const is = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < s.width && y < s.height && wanted(s.tiles[y * s.width + x]);
   // Every tile edge on the border, keyed by the corner where it starts. Walking them in order gives the outline.
   const edges = new Map<string, Vec[]>();
   const add = (ax: number, ay: number, bx: number, by: number): void => {
@@ -46,25 +49,39 @@ function shores(s: GameState, wanted: (t: Terrain) => boolean): Vec[][] {
   }
 }
 
-/** The clear ground. Drawn once a year, because nothing on it moves; paths are added on top, and fog hides its edge. */
-export function ground(s: GameState): Sprite {
-  if (kept?.of !== s.tiles) kept = { of: s.tiles, sprite: inMood(0, () => paint(s, 1.5, 0)) };
+/** The practice place has no world around it, so there only what is clear can be drawn. */
+const keyOf = (s: GameState): unknown => (s.road ? worldRows(s.road) : s.tiles);
+const landOf = (s: GameState): Land => ({
+  width: s.width, height: s.height,
+  tiles: s.road ? [...worldRows(s.road).join('')].map(terrainOf) : s.tiles.map((t) => t.terrain),
+});
+
+/** The whole world is drawn once, also what is still in the fog, so that clearing the fog costs no time. */
+function ground(s: GameState): Sprite {
+  if (!kept || kept.of !== keyOf(s)) kept = { of: keyOf(s), sprite: inMood(0, () => paint(landOf(s), 1.5, 0)) };
   return kept.sprite;
 }
 
-/** The same ground in the nightmare. It takes a moment to draw, so last year's will do until `prepareDarkGround` has run. */
-export function darkGround(s: GameState): Sprite {
-  return (keptDark ?? prepareDarkGround(s)).sprite;
-}
-export function prepareDarkGround(s: GameState): Kept {
-  if (keptDark?.of !== s.tiles) keptDark = { of: s.tiles, sprite: inMood(1, () => paint(s, 1, 1)) };
-  return keptDark;
+/** The same ground in the nightmare. It takes a moment to draw, so it is best done before play begins. */
+export function prepareDarkGround(s: GameState): Sprite {
+  if (!keptDark || keptDark.of !== keyOf(s)) keptDark = { of: keyOf(s), sprite: inMood(1, () => paint(landOf(s), 1, 1)) };
+  return keptDark.sprite;
 }
 
-/** `m` is the mood, from 0 to 1. */
-function paint(s: GameState, SCALE: number, m: number): Sprite {
-  const PAD = 40;
+/** Puts the ground on the picture. Beyond the clear part and the fog around it there is only plain colour, so it ends there. */
+export function drawGround(g: CanvasRenderingContext2D, s: GameState, dark = false): void {
+  const { canvas, ox, oy, w, h } = dark ? prepareDarkGround(s) : ground(s);
   const box = clearBox(s);
+  const [x0, y0] = [Math.max(-ox, box.x0 - PAD), Math.max(-oy, box.y0 - PAD)];
+  const [x1, y1] = [Math.min(w - ox, box.x1 + PAD), Math.min(h - oy, box.y1 + PAD)];
+  const scale = canvas.width / w;
+  g.drawImage(canvas, (x0 + ox) * scale, (y0 + oy) * scale, (x1 - x0) * scale, (y1 - y0) * scale, x0, y0, x1 - x0, y1 - y0);
+}
+
+const PAD = 40;
+/** `m` is the mood, from 0 to 1. */
+function paint(s: Land, SCALE: number, m: number): Sprite {
+  const box = boxOf(s.tiles, s.width);
   const [w, h] = [box.x1 - box.x0 + PAD * 2, box.y1 - box.y0 + PAD * 2];
   const [ox, oy] = [PAD - box.x0, PAD - box.y0];
   const canvas = document.createElement('canvas');
@@ -84,7 +101,7 @@ function paint(s: GameState, SCALE: number, m: number): Sprite {
   g.fill('evenodd');
   g.stroke();
 
-  // The same seed every year: the village must recognise its own ground.
+  // Always the same seed: the village must recognise its own ground.
   const c = new Crayon(g, SCALE, 9, 0);
   for (const shape of shores(s, (t) => t === 'deep')) c.fill(shape, '#DCE7EF', { gap: 4, paper: false });
   for (const shape of shores(s, (t) => t === 'lake')) {
@@ -94,7 +111,7 @@ function paint(s: GameState, SCALE: number, m: number): Sprite {
   const [glints, waves]: Vec[][][] = [[], []];
   for (let y = 0; y < s.height; y++) {
     for (let x = 0; x < s.width; x++) {
-      const t = s.tiles[y * s.width + x].terrain;
+      const t = s.tiles[y * s.width + x];
       const p = toScreen(x + 0.5, y + 0.5);
       if (t === 'lake' && (x * 7 + y * 13) % 9 === 0) {
         glints.push([{ x: p.x - 13, y: p.y + 2 }, { x: p.x - 2, y: p.y - 3 }, { x: p.x + 12, y: p.y - 1 }]);
@@ -107,7 +124,7 @@ function paint(s: GameState, SCALE: number, m: number): Sprite {
   c.lines(waves, { color: '#A9C3D8', width: 2.2, once: true });
   // A few drifts, so that the snow is not just empty paper. Spread over the whole world, seen where it is clear.
   const r = random(77);
-  const clearAt = (x: number, y: number): boolean => s.tiles[Math.floor(y) * s.width + Math.floor(x)].terrain !== 'fog';
+  const clearAt = (x: number, y: number): boolean => s.tiles[Math.floor(y) * s.width + Math.floor(x)] !== 'fog';
   const drifts: Vec[][] = [];
   for (let i = 0; i < (s.width * s.height) / 20; i++) {
     const [x, y, half, high] = [1.5 + r() * (s.width - 3), 1.5 + r() * (s.height - 3), 9 + r() * 12, 4 + r() * 2];

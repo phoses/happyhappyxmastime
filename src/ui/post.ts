@@ -19,12 +19,16 @@ export function letterParts(s: GameState): Child[] {
   ];
 }
 
+/** What the sleigh had to leave without. */
+export const shortOf = (r: Result): HTMLElement =>
+  el('div', 'missing', ...r.missing.map((m) => el('span', '', icon(m.toy, 24), ` ${UI.short(m.count, itemName(m.toy))}`)), r.missing.length === 0 && UI.shortTotal(r.missingTotal));
+
 export const stars = (n: number): string => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 const CARD = { width: 236, height: 150 };
 const CARD_STAYS = FLIGHT_SECONDS + 5;
 /** On a small screen there is room for one thing at a time. */
-const narrow = matchMedia('(max-width: 900px)');
+const narrow = matchMedia('(max-width: 900px), (max-height: 500px)');
 
 /** Post that arrives while the game goes on: the new list, and a postcard from Santa's flight. Nothing here stops the clock. */
 export class Post {
@@ -72,7 +76,7 @@ export class Post {
       el('h2', '', UI.christmasOf(year), ' ', el('span', 'stars', stars(r.stars))),
       el('div', '', UI.flown(r.toys, sum(odd))),
       el('div', '', r.full ? UI.fullList : UI.somebodyWaits),
-      !r.full && el('div', 'missing', ...r.missing.map((m) => el('span', '', icon(m.toy, 24), ` ${UI.short(m.count, itemName(m.toy))}`)), r.missing.length === 0 && UI.shortTotal(r.missingTotal)),
+      !r.full && shortOf(r),
     ].filter(Boolean) as Node[]));
   }
 

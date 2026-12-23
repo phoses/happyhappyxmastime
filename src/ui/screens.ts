@@ -4,10 +4,10 @@ import { ROAD_TEXT, UI } from '../data/strings';
 import { YEAR_TICKS } from '../data/tuning';
 import type { Game } from '../game';
 import type { Save, Settings } from '../save';
-import { dateAt } from '../sim/calendar';
+import { dateAt, yearOf } from '../sim/calendar';
 import type { Village } from '../sim/village';
-import { button, el, icon } from './dom';
-import { letterParts } from './post';
+import { button, byTouch, el, icon } from './dom';
+import { letterParts, shortOf } from './post';
 
 export interface ScreenActions {
   /** Straight to the village, or to the choice of difficulty when there is none yet. */
@@ -18,6 +18,10 @@ export interface ScreenActions {
   openTutorial(): void;
   start(): void;
   resume(): void;
+  /** Back to the first morning of the year that was lost. */
+  again(): void;
+  /** Back to the very beginning: empty snow and the first letter, or the start of the practice. */
+  restart(): void;
   menu(): void;
   /** Forgets the village of this difficulty. */
   newVillage(road: Road): void;
@@ -30,7 +34,7 @@ export const dateText = (season: number): string => {
   return `${day}.${month}.`;
 };
 
-/** Everything that covers the map: title, choice of difficulty, the first letter, pause and the end of the practice. */
+/** Everything that covers the map: title, choice of difficulty, the first letter, pause, game over and the end of the practice. */
 export class Screens {
   private veil = el('div', 'veil');
   private shown = '';
@@ -51,10 +55,10 @@ export class Screens {
       this.veil.replaceChildren();
       return;
     }
-    const page = { title: () => this.title(), choice: () => this.choice(), letter: () => this.letter(), paused: () => this.paused(), done: () => this.done() }[mode]();
+    const page = { title: () => this.title(), choice: () => this.choice(), letter: () => this.letter(), paused: () => this.paused(), done: () => this.done(), over: () => this.over() }[mode]();
     page.setAttribute('role', 'dialog');
     this.veil.replaceChildren(page);
-    page.querySelector<HTMLButtonElement>('button.main')?.focus();
+    page.querySelector<HTMLButtonElement>('button.main')?.focus({ preventScroll: true }); // a long letter should open at its top
   }
 
   private title(): HTMLElement {
@@ -93,12 +97,24 @@ export class Screens {
 
   /** The way back to empty snow, with a question in between. */
   private leaving(road: Road, v: Village): HTMLElement {
-    const row = el('div', 'row village');
     const { name } = ROAD_TEXT[road];
-    row.append(button(UI.newVillage(name), () => {
-      row.replaceChildren(el('span', '', UI.newVillageSure(name, yearIn(v))),
-        button(UI.newVillageYes, () => this.act.newVillage(road)), button(UI.cancel, () => row.replaceWith(this.leaving(road, v))));
-    }));
+    return this.asking(UI.newVillage(name), UI.newVillageSure(name, yearIn(v)), UI.newVillageYes, () => this.act.newVillage(road));
+  }
+
+  /** The same way back from inside the game. The practice has nothing to lose, so there it does not ask. */
+  private restart(): HTMLElement {
+    const { state } = this.game;
+    if (!state.road) return el('div', 'row village', button(UI.restart, () => this.act.restart()));
+    return this.asking(UI.restart, UI.restartSure(ROAD_TEXT[state.road].name, yearOf(state)), UI.restartYes, () => this.act.restart());
+  }
+
+  /** A button that asks before it does something for good. */
+  private asking(label: string, question: string, yes: string, act: () => void): HTMLElement {
+    const row = el('div', 'row village');
+    const first = button(label, () => {
+      row.replaceChildren(el('span', '', question), button(yes, act), button(UI.cancel, () => row.replaceChildren(first)));
+    });
+    row.append(first);
     return row;
   }
 
@@ -117,6 +133,7 @@ export class Screens {
       el('h1', '', UI.paused),
       past.length > 0 && !this.game.tutorial && el('div', 'record', UI.record(past.filter((p) => p.stars > 0).length, past.length, add((p) => p.stars), add((p) => p.toys))),
       el('div', 'row', button(UI.resume, () => this.act.resume(), 'main'), button(UI.menu, () => this.act.menu())),
+      this.restart(),
       this.settings(),
     );
   }
@@ -126,6 +143,20 @@ export class Screens {
       el('h1', '', UI.practiceDone),
       el('div', 'wish', UI.practiceText),
       el('div', 'row', button(UI.toGame, () => this.act.play(), 'main'), button(UI.menu, () => this.act.menu())),
+    );
+  }
+
+  private over(): HTMLElement {
+    const { lost, state } = this.game;
+    const year = yearOf(state);
+    return el('div', 'paper letter over',
+      el('h1', '', UI.gameOver),
+      el('div', 'wish', UI.gameOverText(year)),
+      lost && el('div', '', UI.somebodyWaits),
+      lost && shortOf(lost),
+      el('div', 'row', button(UI.yearAgain(year), () => this.act.again(), 'main'), button(UI.menu, () => this.act.menu())),
+      // In year 1, starting the year again is already the very beginning.
+      year > 1 && this.restart(),
     );
   }
 
@@ -141,6 +172,6 @@ export class Screens {
     calm.type = 'checkbox';
     calm.checked = s.calm;
     calm.onchange = () => this.act.change({ calm: calm.checked });
-    return el('fieldset', 'settings', el('legend', '', UI.settings), slider(UI.music, 'music'), slider(UI.effects, 'effects'), el('label', '', calm, UI.calm), el('small', '', UI.muteTip));
+    return el('fieldset', 'settings', el('legend', '', UI.settings), slider(UI.music, 'music'), slider(UI.effects, 'effects'), el('label', '', calm, UI.calm), !byTouch.matches && el('small', '', UI.muteTip));
   }
 }

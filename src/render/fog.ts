@@ -1,4 +1,4 @@
-import type { GameState, Vec } from '../sim/state';
+import type { GameState, Terrain, Vec } from '../sim/state';
 import { mix } from '../mood';
 import { random, wobble } from './crayon';
 import { toScreen } from './iso';
@@ -12,17 +12,19 @@ const boxes = new WeakMap<GameState['tiles'], Box>();
 /** The part of the picture that is clear of fog. */
 export function clearBox(s: GameState): Box {
   let b = boxes.get(s.tiles);
-  if (b) return b;
-  b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-  s.tiles.forEach((t, i) => {
-    if (t.terrain === 'fog') return;
-    const p = toScreen((i % s.width) + 0.5, Math.floor(i / s.width) + 0.5);
-    b!.x0 = Math.min(b!.x0, p.x - 32);
-    b!.x1 = Math.max(b!.x1, p.x + 32);
-    b!.y0 = Math.min(b!.y0, p.y - 16);
-    b!.y1 = Math.max(b!.y1, p.y + 16);
+  if (!b) boxes.set(s.tiles, b = boxOf(s.tiles.map((t) => t.terrain), s.width));
+  return b;
+}
+export function boxOf(tiles: Terrain[], width: number): Box {
+  const b: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  tiles.forEach((t, i) => {
+    if (t === 'fog') return;
+    const p = toScreen((i % width) + 0.5, Math.floor(i / width) + 0.5);
+    b.x0 = Math.min(b.x0, p.x - 32);
+    b.x1 = Math.max(b.x1, p.x + 32);
+    b.y0 = Math.min(b.y0, p.y - 16);
+    b.y1 = Math.max(b.y1, p.y + 16);
   });
-  boxes.set(s.tiles, b);
   return b;
 }
 
@@ -59,24 +61,51 @@ function depths(clear: (x: number, y: number) => boolean, w: number, h: number):
   return out;
 }
 
+/** One soft puff, drawn once and stamped from then on: painting hundreds of gradients stopped the game for a second. */
+const puffs = new Map<string, HTMLCanvasElement>();
+function puffOf(tone: string): HTMLCanvasElement {
+  let canvas = puffs.get(tone);
+  if (canvas) return canvas;
+  const R = 64;
+  canvas = document.createElement('canvas');
+  canvas.width = canvas.height = R * 2;
+  const g = canvas.getContext('2d')!;
+  const soft = g.createRadialGradient(R, R, 0, R, R, R);
+  soft.addColorStop(0, tone);
+  soft.addColorStop(0.5, `${tone}CC`);
+  soft.addColorStop(1, `${tone}00`);
+  g.fillStyle = soft;
+  g.fillRect(0, 0, R * 2, R * 2);
+  puffs.set(tone, canvas);
+  return canvas;
+}
+
 function paint(clear: (x: number, y: number) => boolean, w: number, h: number, around: Box): Bank {
   const box = { x0: around.x0 - MARGIN, y0: around.y0 - MARGIN / 2, x1: around.x1 + MARGIN, y1: around.y1 + MARGIN / 2 };
   const { canvas, g } = sheet(box, 1);
   const { canvas: mist, g: m } = sheet(box, MIST_SCALE);
   const color = FOG_COLOR;
-  const tiles = [...depths(clear, w, h).values()].filter((t) => t.d > 0);
-  const r = random(41);
+  const depth = depths(clear, w, h);
+  const tiles = [...depth.values()].filter((t) => t.d > 0);
+  // Every tile has its own luck, so the fog that stays looks the same when some of it clears.
+  const luck = (t: Vec, kind: number): (() => number) => random((t.x + 50) * 7919 + (t.y + 50) * 104729 + kind * 15485863);
 
   // Far in, nothing shows through.
   g.fillStyle = g.strokeStyle = color;
   g.lineWidth = 3;
   g.beginPath();
-  for (const t of tiles) {
-    if (t.d < 2) continue;
-    const [a, b, c, d] = [toScreen(t.x, t.y), toScreen(t.x + 1, t.y), toScreen(t.x + 1, t.y + 1), toScreen(t.x, t.y + 1)];
-    g.moveTo(a.x, a.y);
-    for (const p of [b, c, d]) g.lineTo(p.x, p.y);
-    g.closePath();
+  // Whole rows at a time, because a path with thousands of tiles is slow to fill.
+  const thick = (x: number, y: number): boolean => (depth.get(`${x},${y}`)?.d ?? 0) >= 2;
+  for (let y = -REACH; y < h + REACH; y++) {
+    for (let x = -REACH; x < w + REACH; x++) {
+      if (!thick(x, y)) continue;
+      const from = x;
+      while (thick(x + 1, y)) x++;
+      const [a, b, c, d] = [toScreen(from, y), toScreen(x + 1, y), toScreen(x + 1, y + 1), toScreen(from, y + 1)];
+      g.moveTo(a.x, a.y);
+      for (const p of [b, c, d]) g.lineTo(p.x, p.y);
+      g.closePath();
+    }
   }
   g.fill();
   g.stroke();
@@ -93,21 +122,14 @@ function paint(clear: (x: number, y: number) => boolean, w: number, h: number, a
 
   // Its edge is made of puffs that spill over the clear ground.
   const puff = (to: CanvasRenderingContext2D, x: number, y: number, size: number, tone: string, alpha: number): void => {
-    const hex = (a: number): string => Math.round(a * 255).toString(16).padStart(2, '0');
-    const soft = to.createRadialGradient(0, 0, 0, 0, 0, size);
-    soft.addColorStop(0, tone + hex(alpha));
-    soft.addColorStop(0.5, tone + hex(alpha * 0.8));
-    soft.addColorStop(1, `${tone}00`);
-    to.save();
-    to.translate(x, y);
-    to.scale(1, 0.62);
-    to.fillStyle = soft;
-    to.fillRect(-size, -size, size * 2, size * 2);
-    to.restore();
+    to.globalAlpha = alpha;
+    to.drawImage(puffOf(tone), x - size, y - size * 0.62, size * 2, size * 1.24);
+    to.globalAlpha = 1;
   };
   const light = mix(color, '#FFFFFF', 0.55);
   for (const t of tiles) {
     if (t.d > 3) continue;
+    const r = luck(t, 1);
     const p = toScreen(t.x + 0.5, t.y + 0.5);
     if (t.d <= 2) puff(g, p.x + (r() - 0.5) * 22, p.y + (r() - 0.5) * 12, 54 + r() * 22, color, 0.95);
     if (r() < 0.55) puff(m, p.x + (r() - 0.5) * 30, p.y + (r() - 0.5) * 16, 46 + r() * 34, light, 0.5);
@@ -117,6 +139,7 @@ function paint(clear: (x: number, y: number) => boolean, w: number, h: number, a
   g.lineCap = g.lineJoin = 'round';
   const ink = mix(color, '#8FB2CC', 0.75);
   for (const t of tiles) {
+    const r = luck(t, 2);
     if (t.d > REACH || r() > 0.34 - t.d * 0.04) continue;
     const p = toScreen(t.x + 0.5, t.y + 0.5);
     const [x, y, size] = [p.x + (r() - 0.5) * 30, p.y + (r() - 0.5) * 14, 11 + r() * 9];
@@ -138,6 +161,7 @@ function paint(clear: (x: number, y: number) => boolean, w: number, h: number, a
   g.globalAlpha = 1;
 
   const deep = tiles.filter((t) => t.d === 3 || t.d === 4);
+  const r = random(41);
   const eyes = deep.length ? Array.from({ length: 40 }, () => {
     const t = deep[Math.floor(r() * deep.length)];
     return { x: t.x + 0.5, y: t.y + 0.5 };
@@ -148,10 +172,11 @@ function paint(clear: (x: number, y: number) => boolean, w: number, h: number, a
 let now: { of: GameState['tiles']; bank: Bank } | undefined;
 let before: Bank | undefined;
 
-/** The fog around the clear ground. At New Year last year's fog fades away over the new land: `melted` goes from 0 to 1. */
+/** The fog around the clear ground. When some of it clears, the old fog fades away over the new land: `melted` goes from 0 to 1. */
 export function drawFog(g: CanvasRenderingContext2D, s: GameState, time: number, still: boolean, melted = 1): void {
   if (now?.of !== s.tiles) {
-    before = melted < 1 ? now?.bank : undefined;
+    // Fog that is already melting goes on doing so.
+    before = melted < 1 ? before ?? now?.bank : undefined;
     now = { of: s.tiles, bank: paint((x, y) => s.tiles[y * s.width + x].terrain !== 'fog', s.width, s.height, clearBox(s)) };
   }
   const put = ({ still: full, mist, box }: Bank, alpha: number): void => {
@@ -167,7 +192,7 @@ export function drawFog(g: CanvasRenderingContext2D, s: GameState, time: number,
   if (melted >= 1) before = undefined;
   if (before) {
     put(before, 1 - melted);
-    // Last year's fog went on for ever, so its picture must not end in a straight line.
+    // The old fog went on for ever, so its picture must not end in a straight line.
     beyond(g, before.box, 1 - melted);
   }
 }

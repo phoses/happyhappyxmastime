@@ -5,6 +5,9 @@ import { drawItem } from '../render/items';
 
 export type Child = Node | string | false | undefined;
 
+/** The player points with a finger, and most likely has no keyboard. */
+export const byTouch = matchMedia('(pointer: coarse)');
+
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...children: Child[]): HTMLElementTagNameMap[K] {
   const n = document.createElement(tag);
   if (cls) n.className = cls;

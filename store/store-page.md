@@ -61,7 +61,7 @@ Everything you build stays. Each New Year brings new elves, and for the first ni
 
 - Short years of five minutes, with a button to skip ahead when the list is full
 - Eight buildings, five ordinary toys and four very odd ones
-- An endless game: nobody loses, a missed list only means no stars
+- An endless game: miss a list and it is game over, but you can start that year again
 - Two difficulties, each with a village of its own
 - An optional step-by-step tutorial
 - Music that changes as the nightmare takes over your village
@@ -76,8 +76,8 @@ Everything you build stays. Each New Year brings new elves, and for the first ni
 | Tie a ribbon | Drag from A to B | Drag from A to B |
 | Change the elves on a ribbon | Click the ribbon, then + or − | Tap the ribbon, then + or − |
 | Build | Bottom bar or keys 1–8, then click | Bottom bar, then tap |
-| Look around and zoom | Middle-drag and wheel | Two fingers |
-| Whole map | V | Whole map button |
+| Look around and zoom | Middle-drag and wheel | Drag on open snow, pinch to zoom |
+| Whole map | V | Map button |
 | Skip to 24.12 | N | ▶▶ 24.12 button |
 | Pause, sound | P, M | Pause button |
 
@@ -105,4 +105,4 @@ Casual has nothing scary in it. Nightmare has spooky cartoon pictures: a horse s
 - **The name.** plan.md still has "check that the name can be used publicly" open.
 - **Rights to the three songs in `music/`.** The files do not say who made them. Make sure they may be published, and add a credit if one is needed.
 - **AI disclosure.** itch.io and Steam ask whether AI made any of the graphics, sound, text or code. Answer for the game, and for this page too: its text and the two cover pictures were put together by Claude from the game's own drawings.
-- **Browsers and tablets.** The game has only been tried in Chromium browsers, and touch only with simulated fingers. Leave "touchscreen" out if you do not test it first.
+- **Browsers, phones and tablets.** The game has only been tried in Chromium browsers, and touch only with simulated fingers. Leave "touchscreen" out if you do not test it first.

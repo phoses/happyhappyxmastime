@@ -146,7 +146,8 @@ Checked by measuring, not by ear: factories that stop make the sound effects abo
 *Uses: style 8, 9 · mechanics 13 · technic 10*
 
 - [x] Touch controls: two fingers move and zoom, Cancel button. Tested with simulated fingers only
-- [ ] Try it on a real tablet
+- [x] Phone layout, upright and sideways; one finger moves the view. Tested with simulated fingers only
+- [ ] Try it on a real phone and tablet
 - [x] Reduced motion, contrast, keyboard use of menus
 - [ ] Testing in Edge, Firefox and Safari (so far only in the built-in Chromium browser)
 - [x] Performance with the whole world open: 60 fps on this computer, with a few slower frames (the slowest took 39 ms). Measured before the change to years
@@ -193,7 +194,7 @@ The original idea left these open. They are easy to change before stage 1 and la
 2. **Santa walks on the map**, speeds up nearby elves and chases nightmares away, instead of being only a mouse pointer.
 3. **Factories run without an elf inside.** Elves build and carry.
 4. **A full list needs both variety and total.**
-5. **Nobody loses.** Santa leaves on 24.12 also when the list is not full. That gives no stars, and the next list is harder all the same.
+5. **A list that is not full on 24.12 is game over.** The player starts the same year again, with the village as it was on 1.1. Nothing from earlier years is lost.
 6. **Everything in the sleigh flies away**, also the toys nobody asked for. Toys finished between 24.12 and New Year count for the next list.
 7. **Skipping is fast-forward, not a jump.** The elves do the work, and nightmares come as well.
 8. **Two difficulties**, each with a village of its own. The tutorial is a separate practice place.
@@ -222,6 +223,6 @@ To continue: double-click `start.bat`. Or `npm install` once, then `npm run dev`
 Everything that can be done without other people is done. What is left needs somebody else:
 
 1. **Play it, with sound on.** Let 3–5 people start from the tutorial and go on for as many years as they like. This is still the most useful test: is it fun, and where does it get too hard?
-2. **Try it on a tablet and in Firefox and Safari.**
+2. **Try it on a phone and a tablet, and in Firefox and Safari.**
 3. **Check the name.** Happy Happy Christmas Time is made of common words, so check that nobody uses it for a game or a song before the game is public.
 4. **Choose where to publish** `dist/`.

@@ -3,6 +3,7 @@ import type { ItemId, Stock, ToyId } from '../data/items';
 import { BLUEPRINTS } from '../data/toys';
 import { DEMOLISH_REFUND, MAX_CABINS, TICKS_PER_SECOND } from '../data/tuning';
 import { dropTask, elvesOn, idleElves, leaveRibbon } from './elves';
+import { headFor } from './explore';
 import { switchRecipe } from './factories';
 import { keepsMapConnected } from './flow';
 import {
@@ -52,11 +53,11 @@ export function execute(s: GameState, c: Command): Outcome {
     case 'moveSanta': {
       s.santa.dir = c.dir ? { ...c.dir } : { x: 0, y: 0 };
       delete s.santa.target;
+      delete s.santa.seek;
       delete s.santa.next;
       if (c.to) {
         const t = tileOf(c.to);
-        if (!walkable(s, t.x, t.y)) return no('occupied');
-        s.santa.target = t;
+        if (!headFor(s, t)) return no('occupied');
       }
       return { ok: true };
     }

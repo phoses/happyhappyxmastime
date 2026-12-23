@@ -10,7 +10,7 @@ import { nextRandom } from './rng';
 export interface Vec { x: number; y: number }
 export type NodeRef = { kind: 'building'; id: number } | { kind: 'source'; id: number };
 
-/** Fog is snow so thick that nobody can see or go there. Every New Year clears some of it away. */
+/** Fog is snow so thick that nobody can see or go there. Santa clears it where he walks, and so does every New Year. */
 export type Terrain = 'snow' | 'deep' | 'lake' | 'source' | 'fog';
 export interface Tile {
   terrain: Terrain;
@@ -118,6 +118,7 @@ export type GameEvent =
   | { type: 'letter'; toy: ToyId; count: number }
   | { type: 'mare'; phase: 'comes' | 'sits' | 'gone'; at: Vec }
   | { type: 'filled' }
+  | { type: 'cleared' }
   | { type: 'christmas'; toys: Stock; odd: Stock; result: Result }
   | { type: 'newYear' };
 
@@ -135,7 +136,8 @@ export interface GameState {
   tiles: Tile[];
   /** Goes up whenever walking distances may have changed. */
   mapVersion: number;
-  santa: { pos: Vec; dir: Vec; target?: Vec; next?: Vec };
+  /** `seek` is a place in the fog that he is on his way to. */
+  santa: { pos: Vec; dir: Vec; target?: Vec; next?: Vec; seek?: Vec };
   elves: Elf[];
   buildings: Building[];
   sources: Source[];

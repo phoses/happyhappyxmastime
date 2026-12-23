@@ -17,7 +17,7 @@ import { santaAway, seasonOf, yearOf } from './sim/calendar';
 import { newGame, nodeCenter, ofKind, sum, type GameState, type Vec } from './sim/state';
 import { TUTORIAL, yearPlan, type Road } from './data/years';
 import { clearBox } from './render/fog';
-import { keep, leaveVillage, load, store, villageIn } from './save';
+import { keep, leaveVillage, load, store, villageIn, yearAgain } from './save';
 import { HintTimer } from './ui/hints';
 import { Hud } from './ui/hud';
 import { Post } from './ui/post';
@@ -33,9 +33,11 @@ const view: View = {
 /** Set while the player looks at the whole map; the number is the zoom to go back to. */
 let zoomBefore: number | undefined;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-/** How long last year's fog takes to melt. */
+/** How long fog takes to melt, at New Year and in front of Santa. */
 const MELT_SECONDS = 4;
+const CLEAR_SECONDS = 0.9;
 let meltingSince = Infinity;
+let meltSeconds = MELT_SECONDS;
 /** What Santa took along on his last flight. */
 let load24: { toys: Stock; odd: Stock } = { toys: {}, odd: {} };
 /** The village is saved this often while it works. */
@@ -62,9 +64,6 @@ for (const e of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListen
 const hints = new HintTimer();
 const root = document.querySelector<HTMLElement>('#ui')!;
 
-/** The dark ground takes a moment to draw, so it waits until the fuss of New Year is over. */
-const DARK_GROUND_AFTER = 1500;
-let prepareAt = Infinity;
 let painted = -1;
 let warmed: boolean | undefined;
 
@@ -103,6 +102,7 @@ function moveIn(s: GameState): void {
   load24 = { toys: {}, odd: {} };
   controls.clear();
   controls.pan = { x: 0, y: 0 };
+  baseBefore = undefined;
   hints.reset();
   view.effects.reset();
   sound.reset();
@@ -145,6 +145,17 @@ function openRoad(road: Road): void {
   game.mode = s.tick ? 'play' : 'letter';
 }
 
+function openTutorial(): void {
+  moveIn(newGame(TUTORIAL));
+  game.mode = 'letter';
+}
+
+/** The next visit to this difficulty begins on empty snow. */
+function forget(road: Road): void {
+  save = leaveVillage(save, road);
+  store(localStorage, save);
+}
+
 function choose(): void {
   // A nightmare must not colour the card of the other road.
   paper(0);
@@ -158,25 +169,32 @@ const screens = new Screens(root, game, () => save, {
   },
   choose,
   openRoad,
-  openTutorial: () => {
-    moveIn(newGame(TUTORIAL));
-    game.mode = 'letter';
-  },
+  openTutorial,
   start: () => {
     game.mode = 'play';
     remember();
   },
   resume: () => { game.mode = 'play'; },
+  again: () => {
+    // The save went back to New Year when the year was lost.
+    openRoad(game.state.road!);
+    if (game.mode === 'play') post.read();
+  },
+  restart: () => {
+    const { road } = game.state;
+    if (!road) return openTutorial();
+    forget(road);
+    openRoad(road);
+  },
   menu: () => {
     controls.clear();
     if (game.mode === 'paused') remember();
-    // Behind the title is the player's own village, not the practice place.
-    if (!game.state.road) moveIn((save.road && villageIn(save, save.road)) ?? emptySnow('christmas'));
+    // Behind the title is the player's own village, not the practice place or a lost Christmas.
+    if (!game.state.road || game.mode === 'over') moveIn((save.road && villageIn(save, save.road)) ?? emptySnow('christmas'));
     game.mode = 'title';
   },
   newVillage: (road) => {
-    save = leaveVillage(save, road);
-    store(localStorage, save);
+    forget(road);
     if (game.state.road === road) moveIn(emptySnow(road));
     game.mode = 'choice';
   },
@@ -225,7 +243,17 @@ game.onEvent = (e) => {
     controls.clear();
     sound.play('merry');
   }
-  if (e.type === 'christmas') {
+  if (e.type === 'cleared' && view.melting === undefined) {
+    view.melting = 0;
+    meltingSince = view.time;
+    meltSeconds = CLEAR_SECONDS;
+  }
+  if (e.type === 'christmas' && game.mode === 'over') {
+    controls.clear();
+    sound.play('short');
+    save = yearAgain(save, game.state);
+    store(localStorage, save);
+  } else if (e.type === 'christmas') {
     load24 = { toys: e.toys, odd: e.odd };
     post.christmas(yearOf(game.state), e.toys, e.odd, e.result, view.time);
     sound.play(e.result.full ? 'merry' : 'short');
@@ -234,7 +262,7 @@ game.onEvent = (e) => {
   if (e.type === 'newYear' && !game.tutorial) {
     view.melting = 0;
     meltingSince = view.time;
-    if (game.state.road === 'nightmare') prepareAt = performance.now() + DARK_GROUND_AFTER;
+    meltSeconds = MELT_SECONDS;
     post.read();
     hud.shout(UI.newYear);
     sound.play('letter');
@@ -282,6 +310,8 @@ function resize(): void {
   canvas.height = Math.round(view.height * view.dpr);
 }
 addEventListener('resize', resize);
+// Safari on iPhones would zoom the whole page.
+addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
 /** The clear part of the world: its middle, and half its size on the picture. */
 function clearing(): { mid: Vec; half: Vec } {
@@ -289,16 +319,22 @@ function clearing(): { mid: Vec; half: Vec } {
   return { mid: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, half: { x: (x1 - x0) / 2, y: (y1 - y0) / 2 } };
 }
 
-/** The zoom at which everything that is clear of fog fits between the bars. */
+/** The bars of a phone held sideways are lower. */
+const barsHeight = (): number => (view.height <= 500 ? 130 : 230);
+
+/** The zoom at which everything that is clear of fog fits between the bars. A narrow screen may need less than the usual smallest one. */
 function wholeZoom(): number {
   const { half } = clearing();
-  return Math.max(ZOOM.min, Math.min(ZOOM.max, Math.min((view.width - 40) / (half.x * 2), (view.height - 230) / (half.y * 2))));
+  return Math.max(0.1, Math.min(ZOOM.max, Math.min((view.width - 40) / (half.x * 2), (view.height - barsHeight()) / (half.y * 2))));
 }
 
 /** A small map is shown whole; on a bigger one the player starts closer. */
 function startZoom(): number {
   return Math.max(0.55, Math.min(1.3, wholeZoom() * (clearing().half.x < 650 ? 1 : 1.3)));
 }
+
+/** Where the camera would be without the player's own panning, one frame ago. */
+let baseBefore: Vec | undefined;
 
 /** The camera sits between Santa and the middle of the map, so that most of the map stays in sight. */
 function look(seconds = Infinity): void {
@@ -307,11 +343,20 @@ function look(seconds = Infinity): void {
   const { mid, half } = clearing();
   if (zoomBefore !== undefined) {
     Object.assign(view.camera, { x: mid.x, y: mid.y, zoom: wholeZoom() });
+    baseBefore = undefined;
     return;
   }
   // A map that fits stays still. Otherwise the camera follows Santa, more closely the bigger the map is.
   const follow = view.camera.zoom <= wholeZoom() * 1.001 ? 0 : Math.max(0.6, Math.min(0.95, half.x / 1280));
   const base = { x: santa.x * follow + mid.x * (1 - follow), y: santa.y * follow + mid.y * (1 - follow) };
+  // Santa sent to a place the player has moved the view to: the view waits there until he arrives.
+  if (baseBefore) {
+    for (const k of ['x', 'y'] as const) {
+      const walked = base[k] - baseBefore[k];
+      if (walked * controls.pan[k] > 0) controls.pan[k] -= Math.sign(walked) * Math.min(Math.abs(walked), Math.abs(controls.pan[k]));
+    }
+  }
+  baseBefore = base;
   const clamp = (v: number, m: number, h: number): number => Math.max(m - h, Math.min(m + h, v));
   const goal = { x: clamp(base.x + controls.pan.x, mid.x, half.x), y: clamp(base.y + controls.pan.y, mid.y, half.y) };
   controls.pan = { x: goal.x - base.x, y: goal.y - base.y };
@@ -331,14 +376,10 @@ function frame(now: number): void {
   game.advance(seconds);
   view.alpha = game.alpha;
   if (view.melting !== undefined) {
-    view.melting = view.still ? 1 : (view.time - meltingSince) / MELT_SECONDS;
+    view.melting = view.still ? 1 : (view.time - meltingSince) / meltSeconds;
     if (view.melting >= 1) delete view.melting;
   }
   feel(seconds);
-  if (now >= prepareAt) {
-    prepareAt = Infinity;
-    prepareDarkGround(game.state);
-  }
   look(seconds);
   controls.frame(seconds, zoomBefore === undefined);
   sound.update();
